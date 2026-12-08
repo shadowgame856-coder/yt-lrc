@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+  <meta charset="UTF-8">
+  <title>YouTube + 本機 LRC 同步歌詞（焦點框特效版）</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: #14161c;
+      color: #f3f4f6;
+    }
+
+    body.hud-hidden .controls,
+    body.hud-hidden .player-wrap {
+      display: none;
+    }
+
+    body.hud-hidden,
+    body.hud-hidden .stage,
+    body.hud-hidden .lyric-overlay {
+      margin: 0;
+      padding: 0;
+      max-width: none;
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0;
+      background: transparent;
+    }
+
+    /* 控制面板 */
+    .controls {
+      max-width: 960px;
+      margin: 16px auto;
+      padding: 14px 18px;
+      background: #1f232d;
+      border-radius: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .controls input[type="text"],
+    .controls select,
+    .controls textarea {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #374151;
+      background: #111318;
+      color: #fff;
+    }
+
+    .controls input[type="text"],
+    .controls select {
+      flex: 1 1 220px;
+    }
+
+    .controls input[type="number"] {
+      width: 95px;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #374151;
+      background: #111318;
+      color: #fff;
+    }
+
+    .controls textarea {
+      width: 100%;
+      min-height: 110px;
+      resize: vertical;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .paste-box {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 4px;
+      border-top: 1px solid #2d3342;
+    }
+
+    .paste-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .controls button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      background: #3b82f6;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .controls button:hover {
+      background: #2563eb;
+    }
+
+    .controls button.secondary {
+      background: #374151;
+    }
+
+    .controls button.secondary:hover {
+      background: #4b5563;
+    }
+
+    .status {
+      width: 100%;
+      font-size: 13px;
+      color: #9ca3af;
+    }
+
+    /* 播放器與字幕預覽區 */
+    .stage {
+      max-width: 960px;
+      margin: 0 auto 24px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .player-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    #player {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 歌詞顯示區（嚴格限制在框內，避免溢出） */
+    .lyric-overlay {
+      position: relative;
+      min-height: 1000px;
+      padding: 20px 24px;
+      border-radius: 10px;
+      background: #0b0d12;
+      overflow: hidden;
+      font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+    }
+
+    .placeholder-hint {
+      position: relative;
+      z-index: 5;
+      min-height: 260px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
+      font-family: "Noto Sans TC", sans-serif;
+    }
+
+    .placeholder-hint.hidden {
+      display: none;
+    }
+
+    .current-line-fallback {
+      font-size: clamp(22px, 3vw, 32px);
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: #ffffff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+      max-width: 90%;
+      word-break: break-word;
+    }
+
+    .next-line {
+      font-size: clamp(14px, 1.6vw, 17px);
+      color: #9ca3af;
+      max-width: 90%;
+      word-break: break-word;
+    }
+
+    /* 分區錯落歌詞區塊 */
+    .lyric-block {
+      position: absolute;
+      display: flex;
+      gap: 6px;
+      max-width: 84%;
+      max-height: 82%;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      z-index: 10;
+    }
+
+    .lyric-block.vertical {
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .lyric-block.horizontal {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .lyric-block.active {
+      opacity: 1;
+    }
+
+    .char-cell {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 7px;
+      opacity: 0;
+      transform: translateY(8px) scale(0.94);
+      flex-shrink: 0;
+    }
+
+    .char-cell.show {
+      animation: charPop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    }
+
+    .char-text {
+      position: relative;
+      z-index: 2;
+      font-size: var(--size, 44px);
+      font-weight: 900;
+      line-height: 1.1;
+      color: #ffffff;
+      text-shadow:
+        0 3px 12px rgba(0, 0, 0, 0.92),
+        0 0 20px rgba(0, 0, 0, 0.7);
+    }
+
+    .focus-box {
+      position: absolute;
+      inset: 0;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      box-shadow:
+        0 0 12px rgba(255, 255, 255, 0.45),
+        inset 0 0 8px rgba(255, 255, 255, 0.25);
+      z-index: 1;
+      opacity: 0;
+      transform: scale(1.15);
+    }
+
+    .char-cell.show .focus-box {
+      animation: boxSnap 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes charPop {
+      0% {
+        opacity: 0;
+        transform: translateY(8px) scale(0.92);
+      }
+
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes boxSnap {
+      0% {
+        opacity: 0.95;
+        transform: scale(1.18);
+      }
+
+      45% {
+        opacity: 0.85;
+        transform: scale(1);
+      }
+
+      100% {
+        opacity: 0;
+        transform: scale(1.03);
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="controls">
+    <select id="modeSelect">
+      <option value="yt">模式：YouTube 內嵌同步</option>
+      <option value="timer">模式：計時器備援</option>
+    </select>
+
+    <input id="ytInput" type="text" placeholder="貼上 YouTube 網址或影片 ID（例如 https://youtu.be/...）">
+    <button id="loadYtBtn" type="button">載入影片</button>
+
+    <label style="font-size: 14px;">
+      選取 .lrc：
+      <input id="lrcFileInput" type="file" accept=".lrc,text/plain">
+    </label>
+
+    <label style="font-size: 14px;">
+      偏移(ms)：
+      <input id="offsetInput" type="number" value="0" step="100">
+    </label>
+
+    <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
+
+    <div id="timerBar" style="display: none; width: 100%; gap: 8px; align-items: center;">
+      <button id="timerToggleBtn" type="button">開始 / 暫停計時</button>
+      <button id="timerResetBtn" type="button" class="secondary">歸零</button>
+      <span id="timerText" style="font-size: 13px; color: #cbd5e1;">00:00.0</span>
+    </div>
+
+    <div class="paste-box">
+      <textarea id="pasteLrcInput" placeholder="在這裡貼上複製來的時間軸歌詞（支援時間戳記與歌詞分行、多餘空白與尾端製作/網站資訊自動清理）..."></textarea>
+      <div class="paste-actions">
+        <button id="cleanAndApplyBtn" type="button">整理並套用</button>
+        <button id="downloadCleanedBtn" type="button" class="secondary">下載整理後的 .lrc</button>
+        <button id="clearPasteBtn" type="button" class="secondary">清空貼上區</button>
+      </div>
+    </div>
+
+    <div id="statusText" class="status">尚未載入 LRC 歌詞檔；可選取本機 .lrc 或直接在下方貼上複製內容並按「整理並套用」。</div>
+  </div>
+
+  <div class="stage">
+    <div class="player-wrap">
+      <div id="player"></div>
+    </div>
+
+    <div id="lyricOverlay" class="lyric-overlay">
+      <div id="placeholderHint" class="placeholder-hint">
+        <div id="currentLine" class="current-line-fallback">等待歌詞與播放進度...</div>
+        <div id="nextLine" class="next-line"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let player = null;
+    let ytReady = false;
+    let pendingVideoId = null;
+    let lyrics = [];
+    let rawLrcText = "";
+    let lastActiveIdx = -2;
+    let charTimers = [];
+
+    let timerRunning = false;
+    let elapsedMs = 0;
+    let lastPerf = performance.now();
+
+    const modeSelect = document.getElementById("modeSelect");
+    const timerBar = document.getElementById("timerBar");
+    const timerText = document.getElementById("timerText");
+    const statusEl = document.getElementById("statusText");
+    const currentLineEl = document.getElementById("currentLine");
+    const nextLineEl = document.getElementById("nextLine");
+    const placeholderHint = document.getElementById("placeholderHint");
+    const lyricOverlay = document.getElementById("lyricOverlay");
+    const offsetInput = document.getElementById("offsetInput");
+    const pasteLrcInput = document.getElementById("pasteLrcInput");
+
+    const layoutPresets = [
+      { top: "10%", left: "6%", dir: "vertical", baseSize: 46, stepMs: 160 },
+      { top: "10%", right: "6%", dir: "vertical", baseSize: 46, stepMs: 160 },
+      { top: "14%", left: "6%", dir: "horizontal", baseSize: 40, stepMs: 130 },
+      { bottom: "12%", left: "6%", dir: "horizontal", baseSize: 38, stepMs: 130 }
+    ];
+
+    function calcFittedFontSize(text, preset) {
+      const len = [...text].length;
+      const overlayW = lyricOverlay.clientWidth || 900;
+      const overlayH = lyricOverlay.clientHeight || 300;
+      let size = preset.baseSize;
+
+      if (preset.dir === "vertical") {
+        const maxUsableH = overlayH * 0.72;
+        if (len > 0) {
+          const fitByHeight = Math.floor(maxUsableH / (len * 1.22));
+          size = Math.min(size, fitByHeight);
+        }
+        size = Math.max(20, Math.min(size, 52));
+      } else {
+        const maxUsableW = overlayW * 0.82;
+        if (len > 0) {
+          const fitByWidth = Math.floor(maxUsableW / (len * 1.15));
+          size = Math.min(size, fitByWidth);
+        }
+        size = Math.max(22, Math.min(size, 48));
+      }
+
+      return size;
+    }
+
+    const tag = document.createElement("script");
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.body.appendChild(tag);
+
+    window.onYouTubeIframeAPIReady = function () {
+      player = new YT.Player("player", {
+        height: "100%",
+        width: "100%",
+        videoId: "",
+        playerVars: {
+          rel: 0,
+          modestbranding: 1
+        },
+        events: {
+          onReady: () => {
+            ytReady = true;
+            if (pendingVideoId) {
+              player.loadVideoById(pendingVideoId);
+              pendingVideoId = null;
+            }
+          }
+        }
+      });
+    };
+
+    function extractVideoId(input) {
+      const trimmed = input.trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+      try {
+        const url = new URL(trimmed);
+        if (url.hostname.includes("youtu.be")) {
+          return url.pathname.replace("/", "").slice(0, 11);
+        }
+        if (url.searchParams.get("v")) {
+          return url.searchParams.get("v").slice(0, 11);
+        }
+        const parts = url.pathname.split("/").filter(Boolean);
+        const embedIdx = parts.findIndex(p => p === "embed" || p === "live" || p === "shorts");
+        if (embedIdx !== -1 && parts[embedIdx + 1]) {
+          return parts[embedIdx + 1].slice(0, 11);
+        }
+      } catch (_) { }
+      return null;
+    }
+
+    // 自動整理複製來的 LRC 文字
+    function normalizePastedLrc(rawText) {
+      const lines = rawText.split(/\r?\n/);
+      const timeTagRegex = /\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g;
+      const onlyTimeRegex = /^(\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\])+$/;
+      const result = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        if (!trimmed) continue;
+
+        // 情況 1：這一行只有時間戳記，尋找下一行有文字且非純時間戳記的行合併
+        if (onlyTimeRegex.test(trimmed)) {
+          let j = i + 1;
+          while (j < lines.length) {
+            const candidate = lines[j].trim();
+            if (!candidate) {
+              j++;
+              continue;
+            }
+            if (onlyTimeRegex.test(candidate)) {
+              // 若遇到下一個時間戳記仍沒有對應歌詞，放棄前一個空時間戳記並從 j 繼續
+              i = j - 1;
+              candidateLyric = null;
+              break;
+            }
+            const cleanedLyric = candidate.replace(timeTagRegex, "").replace(/\s+/g, "").trim();
+            if (cleanedLyric) {
+              result.push(`${trimmed} ${cleanedLyric}`);
+            }
+            i = j;
+            break;
+          }
+          continue;
+        }
+
+        // 情況 2：同一行已包含時間戳記與歌詞
+        const tags = trimmed.match(timeTagRegex);
+        if (tags && tags.length > 0) {
+          const lyricPart = trimmed.replace(timeTagRegex, "").replace(/\s+/g, "").trim();
+          if (lyricPart) {
+            result.push(`${tags.join("")} ${lyricPart}`);
+          }
+          continue;
+        }
+
+        // 情況 3：完全沒有時間戳記的行直接去除
+      }
+
+      return result.join("\n");
+    }
+
+    modeSelect.addEventListener("change", () => {
+      const isTimer = modeSelect.value === "timer";
+      timerBar.style.display = isTimer ? "flex" : "none";
+      if (!isTimer) timerRunning = false;
+      lastPerf = performance.now();
+    });
+
+    document.getElementById("timerToggleBtn").addEventListener("click", () => {
+      timerRunning = !timerRunning;
+      lastPerf = performance.now();
+    });
+
+    document.getElementById("timerResetBtn").addEventListener("click", () => {
+      elapsedMs = 0;
+      lastActiveIdx = -2;
+      clearLyricBlocks();
+    });
+
+    document.getElementById("loadYtBtn").addEventListener("click", () => {
+      modeSelect.value = "yt";
+      timerBar.style.display = "none";
+      timerRunning = false;
+
+      const id = extractVideoId(document.getElementById("ytInput").value);
+      if (!id) {
+        statusEl.textContent = "無法辨識這個 YouTube 網址或影片 ID，請重新確認。";
+        return;
+      }
+      if (ytReady && player) {
+        player.loadVideoById(id);
+      } else {
+        pendingVideoId = id;
+      }
+      lastActiveIdx = -2;
+      statusEl.textContent = `已載入 YouTube 影片 ID：${id}`;
+    });
+
+    function parseLRC(text, offsetMs = 0) {
+      const lines = text.split(/\r?\n/);
+      const timeRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+      const result = [];
+
+      for (const rawLine of lines) {
+        const matches = [...rawLine.matchAll(timeRegex)];
+        if (matches.length === 0) continue;
+
+        const textPart = rawLine.replace(timeRegex, "").trim();
+        if (!textPart) continue;
+
+        for (const m of matches) {
+          const min = parseInt(m[1], 10);
+          const sec = parseInt(m[2], 10);
+          const fracStr = (m[3] || "0").padEnd(3, "0");
+          const ms = parseInt(fracStr, 10);
+          const timeMs = Math.max(0, min * 60000 + sec * 1000 + ms + offsetMs);
+          result.push({ timeMs, text: textPart });
+        }
+      }
+
+      return result.sort((a, b) => a.timeMs - b.timeMs);
+    }
+
+    function rebuildLyrics() {
+      if (!rawLrcText) return;
+      const offset = parseInt(offsetInput.value, 10) || 0;
+      lyrics = parseLRC(rawLrcText, offset);
+      lastActiveIdx = -2;
+      statusEl.textContent = `已載入 ${lyrics.length} 行歌詞（偏移 ${offset} ms）。`;
+    }
+
+    document.getElementById("lrcFileInput").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        rawLrcText = String(ev.target?.result || "");
+        pasteLrcInput.value = rawLrcText;
+        rebuildLyrics();
+      };
+      reader.readAsText(file, "UTF-8");
+    });
+
+    document.getElementById("cleanAndApplyBtn").addEventListener("click", () => {
+      const raw = pasteLrcInput.value;
+      if (!raw.trim()) {
+        statusEl.textContent = "請先在貼上區貼入歌詞內容。";
+        return;
+      }
+      const cleanedText = normalizePastedLrc(raw);
+      pasteLrcInput.value = cleanedText;
+      rawLrcText = cleanedText;
+      rebuildLyrics();
+      statusEl.textContent = `已自動整理並套用 ${lyrics.length} 行歌詞。`;
+    });
+
+    document.getElementById("downloadCleanedBtn").addEventListener("click", () => {
+      const textToSave = (pasteLrcInput.value || rawLrcText || "").trim();
+      if (!textToSave) {
+        statusEl.textContent = "目前沒有可下載的歌詞內容。";
+        return;
+      }
+      const blob = new Blob([textToSave + "\n"], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "lyrics.lrc";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("clearPasteBtn").addEventListener("click", () => {
+      pasteLrcInput.value = "";
+    });
+
+    offsetInput.addEventListener("change", rebuildLyrics);
+
+    function clearLyricBlocks() {
+      charTimers.forEach(id => clearTimeout(id));
+      charTimers = [];
+      lyricOverlay.querySelectorAll(".lyric-block").forEach(el => el.remove());
+    }
+
+    function renderFocusBlock(lineText, lineIdx) {
+      clearLyricBlocks();
+      placeholderHint.classList.add("hidden");
+
+      const preset = layoutPresets[lineIdx % layoutPresets.length];
+      const fittedSize = calcFittedFontSize(lineText, preset);
+
+      const block = document.createElement("div");
+      block.className = `lyric-block ${preset.dir} active`;
+
+      if (preset.top !== undefined) block.style.top = preset.top;
+      if (preset.bottom !== undefined) block.style.bottom = preset.bottom;
+      if (preset.left !== undefined) block.style.left = preset.left;
+      if (preset.right !== undefined) block.style.right = preset.right;
+
+      const chars = [...lineText];
+      chars.forEach((ch, idx) => {
+        const cell = document.createElement("div");
+        cell.className = "char-cell";
+        cell.style.setProperty("--size", `${fittedSize}px`);
+
+        const box = document.createElement("span");
+        box.className = "focus-box";
+
+        const span = document.createElement("span");
+        span.className = "char-text";
+        span.textContent = ch;
+
+        cell.appendChild(box);
+        cell.appendChild(span);
+        block.appendChild(cell);
+
+        const t = setTimeout(() => {
+          cell.classList.add("show");
+        }, idx * preset.stepMs);
+        charTimers.push(t);
+      });
+
+      lyricOverlay.appendChild(block);
+    }
+
+    function toggleHud() {
+      document.body.classList.toggle("hud-hidden");
+    }
+
+    document.getElementById("toggleHudBtn").addEventListener("click", toggleHud);
+    window.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() === "h") toggleHud();
+    });
+
+    setInterval(() => {
+      const nowPerf = performance.now();
+      let currentMs = null;
+
+      if (modeSelect.value === "timer") {
+        if (timerRunning) elapsedMs += nowPerf - lastPerf;
+        lastPerf = nowPerf;
+        const totalSec = Math.max(0, elapsedMs / 1000);
+        const min = Math.floor(totalSec / 60);
+        const sec = (totalSec % 60).toFixed(1).padStart(4, "0");
+        timerText.textContent = `${String(min).padStart(2, "0")}:${sec}`;
+        currentMs = elapsedMs;
+      } else if (ytReady && player && typeof player.getCurrentTime === "function") {
+        currentMs = player.getCurrentTime() * 1000;
+      }
+
+      if (currentMs === null || lyrics.length === 0) return;
+
+      let activeIdx = -1;
+      for (let i = 0; i < lyrics.length; i++) {
+        if (currentMs >= lyrics[i].timeMs) {
+          activeIdx = i;
+        } else {
+          break;
+        }
+      }
+
+      if (activeIdx === lastActiveIdx) return;
+      lastActiveIdx = activeIdx;
+
+      if (activeIdx >= 0) {
+        renderFocusBlock(lyrics[activeIdx].text, activeIdx);
+      } else {
+        clearLyricBlocks();
+        placeholderHint.classList.remove("hidden");
+        currentLineEl.textContent = "♪ 前奏準備中 ♪";
+        nextLineEl.textContent = lyrics[0]?.text ? `第一句：${lyrics[0].text}` : "";
+      }
+    }, 100);
+  </script>
+</body>
+
+</html>
