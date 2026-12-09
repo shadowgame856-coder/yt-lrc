@@ -154,6 +154,15 @@
     .timer-text {
       font-family: Consolas, Monaco, monospace;
       color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    /* 計時器進度滑桿 */
+    .controls input[type="range"] {
+      height: 36px;
+      margin: 0;
+      accent-color: #3b82f6;
+      cursor: pointer;
     }
 
     .status {
@@ -494,7 +503,8 @@
       <div id="timerBar" class="row" style="display: none;">
         <button id="timerToggleBtn" type="button">開始 / 暫停計時</button>
         <button id="timerResetBtn" type="button" class="secondary">歸零</button>
-        <span id="timerText" class="timer-text">00:00.0</span>
+        <input id="timerSeek" class="grow" type="range" min="0" max="600000" step="100" value="0" aria-label="計時器進度">
+        <span id="timerText" class="timer-text">00:00.0 / 10:00</span>
       </div>
       <div class="row">
         <label for="offsetInput" class="field-label">偏移 (ms)</label>
@@ -546,6 +556,16 @@
     const modeSelect = document.getElementById("modeSelect");
     const timerBar = document.getElementById("timerBar");
     const timerText = document.getElementById("timerText");
+    const timerSeek = document.getElementById("timerSeek");
+    const TIMER_MAX_MS = Number(timerSeek.max);   // 滑桿長度：10 分鐘
+    let seeking = false;
+
+    function formatTimer(ms) {
+      const totalSec = Math.max(0, ms / 1000);
+      const min = Math.floor(totalSec / 60);
+      const sec = (totalSec % 60).toFixed(1).padStart(4, "0");
+      return `${String(min).padStart(2, "0")}:${sec}`;
+    }
     const statusEl = document.getElementById("statusText");
     const currentLineEl = document.getElementById("currentLine");
     const nextLineEl = document.getElementById("nextLine");
@@ -1122,8 +1142,21 @@
 
     document.getElementById("timerResetBtn").addEventListener("click", () => {
       elapsedMs = 0;
+      timerSeek.value = 0;
       lastActiveIdx = -2;
       clearLyricBlocks();
+    });
+
+    // 拖曳滑桿：像拖影片進度一樣跳到指定時間，歌詞立即重新對位
+    timerSeek.addEventListener("input", () => {
+      seeking = true;
+      elapsedMs = Number(timerSeek.value);
+      lastPerf = performance.now();
+      lastActiveIdx = -2;
+    });
+    timerSeek.addEventListener("change", () => {
+      seeking = false;
+      lastPerf = performance.now();
     });
 
     function loadVideo(id, auto = false) {
@@ -1295,12 +1328,14 @@
       let currentMs = null;
 
       if (modeSelect.value === "timer") {
-        if (timerRunning) elapsedMs += nowPerf - lastPerf;
+        if (timerRunning && !seeking) elapsedMs += nowPerf - lastPerf;
         lastPerf = nowPerf;
-        const totalSec = Math.max(0, elapsedMs / 1000);
-        const min = Math.floor(totalSec / 60);
-        const sec = (totalSec % 60).toFixed(1).padStart(4, "0");
-        timerText.textContent = `${String(min).padStart(2, "0")}:${sec}`;
+        if (elapsedMs >= TIMER_MAX_MS) {
+          elapsedMs = TIMER_MAX_MS;
+          timerRunning = false;   // 到 10 分鐘自動停止
+        }
+        if (!seeking) timerSeek.value = elapsedMs;
+        timerText.textContent = `${formatTimer(elapsedMs)} / ${formatTimer(TIMER_MAX_MS).slice(0, 5)}`;
         currentMs = elapsedMs;
       } else if (ytReady && player && typeof player.getCurrentTime === "function") {
         currentMs = player.getCurrentTime() * 1000;
