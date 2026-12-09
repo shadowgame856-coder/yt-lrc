@@ -275,18 +275,21 @@
       color: #9ca3af;
     }
 
-    /* 播放器與字幕預覽區 */
+    /* 版面容器：只負責上下排列與間距，不限制寬度 */
     .stage {
-      max-width: 960px;
       margin: 0 auto 24px;
+      padding: 0 16px;
       display: grid;
       gap: 14px;
     }
 
+    /* ===== 播放器 ===== */
     .player-wrap {
       position: relative;
       width: 100%;
-      aspect-ratio: 16 / 9;
+      max-width: 640px;          /* 播放器寬度 */
+      margin: 0 auto;
+      aspect-ratio: 16 / 9;      /* 播放器比例 */
       background: #000;
       border-radius: 10px;
       overflow: hidden;
@@ -297,10 +300,13 @@
       height: 100%;
     }
 
-    /* 歌詞顯示區（嚴格限制在框內，避免溢出） */
+    /* ===== 字幕區（嚴格限制在框內，避免溢出） ===== */
     .lyric-overlay {
       position: relative;
-      min-height: 1000px;
+      width: 100%;
+      max-width: 1080px;          /* 字幕區寬度 */
+      min-height: 1000px;        /* 字幕區高度 */
+      margin: 0 auto;
       padding: 20px 24px;
       border-radius: 10px;
       background: #0b0d12;
