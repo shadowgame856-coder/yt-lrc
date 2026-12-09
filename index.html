@@ -33,102 +33,245 @@
       background: transparent;
     }
 
-    /* 控制面板 */
+    /* 控制面板：統一的區塊、欄位與按鈕樣式 */
     .controls {
       max-width: 960px;
       margin: 16px auto;
-      padding: 14px 18px;
+      padding: 6px 18px 14px;
       background: #1f232d;
       border-radius: 10px;
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
+      flex-direction: column;
+      font-size: 14px;
     }
 
-    .controls input[type="text"],
-    .controls select,
-    .controls textarea {
-      padding: 8px 12px;
-      border-radius: 6px;
-      border: 1px solid #374151;
-      background: #111318;
-      color: #fff;
-    }
-
-    .controls input[type="text"],
-    .controls select {
-      flex: 1 1 220px;
-    }
-
-    .controls input[type="number"] {
-      width: 95px;
-      padding: 8px;
-      border-radius: 6px;
-      border: 1px solid #374151;
-      background: #111318;
-      color: #fff;
-    }
-
-    .controls textarea {
-      width: 100%;
-      min-height: 110px;
-      resize: vertical;
-      font-family: Consolas, Monaco, monospace;
-      font-size: 12.5px;
-      line-height: 1.45;
-    }
-
-    .paste-box {
-      width: 100%;
+    .section {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding-top: 4px;
+      padding: 12px 0;
       border-top: 1px solid #2d3342;
     }
 
-    .paste-actions {
+    .section:first-child {
+      border-top: none;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #9ca3af;
+    }
+
+    .row {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
     }
 
-    .checkbox-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
+    .field-label {
       color: #cbd5e1;
-      cursor: pointer;
+      white-space: nowrap;
     }
 
-    .controls button {
-      padding: 8px 14px;
+    .controls input[type="text"],
+    .controls input[type="password"],
+    .controls input[type="number"],
+    .controls select,
+    .controls textarea {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid #374151;
+      background: #111318;
+      color: #fff;
+      font: inherit;
+      outline: none;
+    }
+
+    .controls input:focus,
+    .controls select:focus,
+    .controls textarea:focus {
+      border-color: #3b82f6;
+    }
+
+    .controls .grow {
+      flex: 1 1 240px;
+      min-width: 0;
+    }
+
+    .controls input[type="number"] {
+      width: 100px;
+    }
+
+    .controls textarea {
+      width: 100%;
+      height: auto;
+      min-height: 140px;
+      padding: 10px 12px;
+      resize: vertical;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .controls button,
+    .controls .file-btn {
+      height: 36px;
+      padding: 0 14px;
       border: none;
       border-radius: 6px;
       background: #3b82f6;
       color: #fff;
+      font: inherit;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
     }
 
     .controls button:hover {
       background: #2563eb;
     }
 
-    .controls button.secondary {
+    .controls button.secondary,
+    .controls .file-btn {
       background: #374151;
     }
 
-    .controls button.secondary:hover {
+    .controls button.secondary:hover,
+    .controls .file-btn:hover {
       background: #4b5563;
     }
 
+    .file-btn input[type="file"] {
+      display: none;
+    }
+
+    .timer-text {
+      font-family: Consolas, Monaco, monospace;
+      color: #cbd5e1;
+    }
+
     .status {
-      width: 100%;
+      padding-top: 10px;
+      border-top: 1px solid #2d3342;
       font-size: 13px;
+      color: #9ca3af;
+    }
+
+    /* 搜尋結果 */
+    .search-results {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 260px;
+      overflow-y: auto;
+      border-radius: 6px;
+      background: #111318;
+      border: 1px solid #374151;
+    }
+
+    .search-results:empty {
+      display: none;
+    }
+
+    .search-results li {
+      padding: 9px 12px;
+      cursor: pointer;
+      border-bottom: 1px solid #1f232d;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .search-results li:last-child {
+      border-bottom: none;
+    }
+
+    .search-results li:hover,
+    .search-results li.selected {
+      background: #1e293b;
+    }
+
+    .search-results li.selected {
+      box-shadow: inset 3px 0 0 #3b82f6;
+    }
+
+    .search-results .song-title {
+      font-weight: 700;
+      color: #f3f4f6;
+    }
+
+    .search-results .song-meta {
+      color: #9ca3af;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .results-grid.hidden {
+      display: none;
+    }
+
+    @media (max-width: 720px) {
+      .results-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .results-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .results-col .section-title {
+      font-weight: 600;
+    }
+
+    .video-results li {
+      justify-content: flex-start;
+      align-items: center;
+    }
+
+    .video-results img {
+      width: 80px;
+      height: 45px;
+      object-fit: cover;
+      border-radius: 4px;
+      flex-shrink: 0;
+      background: #000;
+    }
+
+    .video-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .video-info .song-title {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-size: 13px;
+    }
+
+    .search-results li.empty {
+      cursor: default;
       color: #9ca3af;
     }
 
@@ -304,42 +447,68 @@
 <body>
 
   <div class="controls">
-    <select id="modeSelect">
-      <option value="yt">模式：YouTube 內嵌同步</option>
-      <option value="timer">模式：計時器備援</option>
-    </select>
-
-    <input id="ytInput" type="text" placeholder="貼上 YouTube 網址或影片 ID（例如 https://youtu.be/...）">
-    <button id="loadYtBtn" type="button">載入影片</button>
-
-    <label style="font-size: 14px;">
-      選取 .lrc：
-      <input id="lrcFileInput" type="file" accept=".lrc,text/plain">
-    </label>
-
-    <label style="font-size: 14px;">
-      偏移(ms)：
-      <input id="offsetInput" type="number" value="0" step="100">
-    </label>
-
-    <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
-
-    <div id="timerBar" style="display: none; width: 100%; gap: 8px; align-items: center;">
-      <button id="timerToggleBtn" type="button">開始 / 暫停計時</button>
-      <button id="timerResetBtn" type="button" class="secondary">歸零</button>
-      <span id="timerText" style="font-size: 13px; color: #cbd5e1;">00:00.0</span>
-    </div>
-
-    <div class="paste-box">
-      <textarea id="pasteLrcInput" placeholder="在這裡貼上複製來的時間軸歌詞（支援時間戳記與歌詞分行、多餘空白與尾端製作/網站資訊自動清理）..."></textarea>
-      <div class="paste-actions">
-        <button id="cleanAndApplyBtn" type="button">整理並套用</button>
-        <button id="downloadCleanedBtn" type="button" class="secondary">下載整理後的 .lrc</button>
-        <button id="clearPasteBtn" type="button" class="secondary">清空貼上區</button>
+    <div class="section">
+      <div class="section-title">設定</div>
+      <div class="row">
+        <label for="ytApiKeyInput" class="field-label">YouTube API 金鑰</label>
+        <input id="ytApiKeyInput" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="貼上 YouTube Data API v3 金鑰（只存在這個瀏覽器）">
+        <button id="toggleKeyBtn" type="button" class="secondary">顯示</button>
+        <button id="clearKeyBtn" type="button" class="secondary">清除</button>
       </div>
     </div>
 
-    <div id="statusText" class="status">尚未載入 LRC 歌詞檔；可選取本機 .lrc 或直接在下方貼上複製內容並按「整理並套用」。</div>
+    <div class="section">
+      <div class="section-title">搜尋</div>
+      <div class="row">
+        <input id="songQuery" class="grow" type="text" placeholder="輸入歌名、歌手或歌詞片段，按 Enter 搜尋">
+        <button id="searchBtn" type="button">搜尋歌詞與影片</button>
+      </div>
+      <div id="resultsGrid" class="results-grid hidden">
+        <div class="results-col">
+          <div class="section-title">歌詞（Mojim）</div>
+          <ul id="searchResults" class="search-results"></ul>
+        </div>
+        <div class="results-col">
+          <div class="section-title">影片（YouTube）</div>
+          <ul id="videoResults" class="search-results video-results"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">播放</div>
+      <div class="row">
+        <select id="modeSelect">
+          <option value="yt">YouTube 內嵌同步</option>
+          <option value="timer">計時器備援</option>
+        </select>
+        <input id="ytInput" class="grow" type="text" placeholder="YouTube 網址或影片 ID（例如 https://youtu.be/...）">
+        <button id="loadYtBtn" type="button">載入影片</button>
+      </div>
+      <div id="timerBar" class="row" style="display: none;">
+        <button id="timerToggleBtn" type="button">開始 / 暫停計時</button>
+        <button id="timerResetBtn" type="button" class="secondary">歸零</button>
+        <span id="timerText" class="timer-text">00:00.0</span>
+      </div>
+      <div class="row">
+        <label for="offsetInput" class="field-label">偏移 (ms)</label>
+        <input id="offsetInput" type="number" value="0" step="100">
+        <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">歌詞時間軸</div>
+      <textarea id="pasteLrcInput" placeholder="搜尋並點選歌曲後，取回的時間軸歌詞會顯示在這裡；也可以直接貼上或修改 LRC 後按「整理並套用」。"></textarea>
+      <div class="row">
+        <button id="cleanAndApplyBtn" type="button">整理並套用</button>
+        <label class="file-btn">選取本機 .lrc<input id="lrcFileInput" type="file" accept=".lrc,text/plain"></label>
+        <button id="downloadCleanedBtn" type="button" class="secondary">下載 .lrc</button>
+        <button id="clearPasteBtn" type="button" class="secondary">清空</button>
+      </div>
+    </div>
+
+    <div id="statusText" class="status">尚未載入歌詞；請在上方搜尋歌曲並點選結果，或選取本機 .lrc。</div>
   </div>
 
   <div class="stage">
@@ -461,25 +630,26 @@
       const lines = rawText.split(/\r?\n/);
       const timeTagRegex = /\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g;
       const onlyTimeRegex = /^(\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\])+$/;
+      const junkRegex = /mojim|魔鏡歌詞網|更多更詳盡歌詞/i;
       const result = [];
 
       for (let i = 0; i < lines.length; i++) {
         const trimmed = lines[i].trim();
-        if (!trimmed) continue;
+        if (!trimmed || junkRegex.test(trimmed)) continue;
 
         // 情況 1：這一行只有時間戳記，尋找下一行有文字且非純時間戳記的行合併
         if (onlyTimeRegex.test(trimmed)) {
           let j = i + 1;
           while (j < lines.length) {
             const candidate = lines[j].trim();
-            if (!candidate) {
+            if (!candidate || junkRegex.test(candidate)) {
               j++;
               continue;
             }
-            if (onlyTimeRegex.test(candidate)) {
-              // 若遇到下一個時間戳記仍沒有對應歌詞，放棄前一個空時間戳記並從 j 繼續
+            if (/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/.test(candidate)) {
+              // 下一行有自己的時間戳記：這個空時間戳記是間奏/結尾標記，保留為「清空畫面」
+              result.push(trimmed);
               i = j - 1;
-              candidateLyric = null;
               break;
             }
             const cleanedLyric = candidate.replace(timeTagRegex, "").replace(/\s+/g, "").trim();
@@ -489,6 +659,8 @@
             i = j;
             break;
           }
+          // 檔尾的空時間戳記：保留為結尾清空標記
+          if (j >= lines.length) result.push(trimmed);
           continue;
         }
 
@@ -508,6 +680,421 @@
       return result.join("\n");
     }
 
+    // ===== Mojim API 搜尋與歌詞取回 =====
+    const API_CONFIG = {
+      base: "https://mojim.org/api/v1",
+      searchPath: "/search?q={q}&limit=30",
+      lyricsPath: "/song/{id}"
+    };
+    const songQueryInput = document.getElementById("songQuery");
+    const searchResultsEl = document.getElementById("searchResults");
+    const videoResultsEl = document.getElementById("videoResults");
+    const resultsGrid = document.getElementById("resultsGrid");
+
+    // YouTube Data API v3 金鑰：由使用者輸入，存在本機瀏覽器（localStorage）
+    const YT_KEY_STORAGE = "ytDataApiKey";
+    const ytApiKeyInput = document.getElementById("ytApiKeyInput");
+    const toggleKeyBtn = document.getElementById("toggleKeyBtn");
+
+    function getYtApiKey() {
+      return ytApiKeyInput.value.trim();
+    }
+
+    try { ytApiKeyInput.value = localStorage.getItem(YT_KEY_STORAGE) || ""; } catch (_) { }
+
+    ytApiKeyInput.addEventListener("input", () => {
+      try {
+        const key = getYtApiKey();
+        if (key) localStorage.setItem(YT_KEY_STORAGE, key);
+        else localStorage.removeItem(YT_KEY_STORAGE);
+      } catch (_) { }
+    });
+
+    toggleKeyBtn.addEventListener("click", () => {
+      const show = ytApiKeyInput.type === "password";
+      ytApiKeyInput.type = show ? "text" : "password";
+      toggleKeyBtn.textContent = show ? "隱藏" : "顯示";
+    });
+
+    document.getElementById("clearKeyBtn").addEventListener("click", () => {
+      ytApiKeyInput.value = "";
+      try { localStorage.removeItem(YT_KEY_STORAGE); } catch (_) { }
+      statusEl.textContent = "已清除 YouTube API 金鑰。";
+    });
+    const YT_MAX_RESULTS = 8;
+    let videoAbort = null;
+    let currentVideoId = null;
+    let searchAbort = null;
+    let lyricsAbort = null;
+
+    function buildApiUrl(pathTemplate, vars) {
+      const base = API_CONFIG.base.replace(/\/+$/, "");
+      const path = pathTemplate.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(vars[k] ?? ""));
+      return /^https?:\/\//i.test(path) ? path : base + (path.startsWith("/") ? "" : "/") + path;
+    }
+
+    async function apiGet(url, signal) {
+      let res;
+      try {
+        res = await fetch(url, { signal, headers: { Accept: "application/json, text/plain, */*" } });
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+        throw new Error("無法連線到 API（可能是網路問題，或 API 不允許瀏覽器直接呼叫／CORS 限制）");
+      }
+      if (!res.ok) throw new Error(`API 回應錯誤 HTTP ${res.status}`);
+      const text = await res.text();
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("json") || /^\s*[\[{]/.test(text)) {
+        try { return JSON.parse(text); } catch (_) { }
+      }
+      return text;
+    }
+
+    function firstField(obj, keys) {
+      if (!obj || typeof obj !== "object") return "";
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== null && obj[k] !== "") return obj[k];
+      }
+      return "";
+    }
+
+    function namesToText(v) {
+      if (Array.isArray(v)) return v.map(namesToText).filter(Boolean).join(" / ");
+      if (v && typeof v === "object") return String(v.name || v.title || "");
+      return v ? String(v) : "";
+    }
+
+    // 從各種可能的回應結構中找出結果陣列
+    function pickResultArray(data, depth = 0) {
+      if (Array.isArray(data)) return data;
+      if (!data || typeof data !== "object" || depth > 3) return [];
+      for (const k of ["results", "songs", "items", "list", "tracks", "data", "result", "hits"]) {
+        const v = data[k];
+        if (Array.isArray(v)) return v;
+        if (v && typeof v === "object") {
+          const inner = pickResultArray(v, depth + 1);
+          if (inner.length) return inner;
+        }
+      }
+      return [];
+    }
+
+    function normalizeSong(item) {
+      if (!item || typeof item !== "object") return null;
+      return {
+        id: String(firstField(item, ["id", "songId", "song_id", "sid", "lyricId", "lyricsId", "lyric_id", "lyrics_id"]) || ""),
+        title: String(firstField(item, ["title", "name", "song", "songName", "song_name", "trackName"]) || "（未命名）"),
+        artist: namesToText(firstField(item, ["artist", "artists", "singer", "singers", "artistName", "artist_name"])),
+        album: namesToText(firstField(item, ["album", "albumName", "album_name"])),
+        lyricsUrl: String(firstField(item, ["lrcUrl", "lrc_url", "lyricsUrl", "lyrics_url", "lyricUrl"]) || ""),
+        inlineLrc: extractLrc(item)
+      };
+    }
+
+    const LRC_TAG_TEST = /\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/;
+
+    function msToLrcTag(ms) {
+      const total = Math.max(0, Math.round(ms));
+      const min = Math.floor(total / 60000);
+      const sec = Math.floor((total % 60000) / 1000);
+      const cs = Math.floor((total % 1000) / 10);
+      return `[${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}.${String(cs).padStart(2, "0")}]`;
+    }
+
+    // [{time, text}] 形式的逐行資料轉成 LRC 文字
+    function lineArrayToLrc(arr) {
+      const msKeys = ["timeMs", "time_ms", "startTimeMs", "start_ms", "startMs", "ms"];
+      const secKeys = ["time", "start", "startTime", "start_time", "t", "seconds"];
+      const textKeys = ["text", "line", "words", "content", "lyric", "lyrics"];
+      const rows = [];
+      let usesMsKey = false;
+
+      for (const l of arr) {
+        if (!l || typeof l !== "object") continue;
+        const text = firstField(l, textKeys);
+        if (typeof text !== "string") continue;
+        let raw = firstField(l, msKeys);
+        if (raw !== "") usesMsKey = true; else raw = firstField(l, secKeys);
+        if (raw === "") continue;
+        let value;
+        if (typeof raw === "string" && raw.includes(":")) {
+          const m = raw.match(/(\d+):(\d+)(?:[.:](\d+))?/);
+          if (!m) continue;
+          value = { ms: (+m[1]) * 60000 + (+m[2]) * 1000 + parseInt((m[3] || "0").padEnd(3, "0").slice(0, 3), 10) };
+        } else {
+          const n = Number(raw);
+          if (!Number.isFinite(n)) continue;
+          value = { num: n };
+        }
+        rows.push({ value, text });
+      }
+      if (!rows.length) return "";
+
+      // 未標明單位的數字：最大值小於 3600 視為秒，否則視為毫秒
+      const nums = rows.filter(r => r.value.num !== undefined).map(r => r.value.num);
+      const treatAsSec = !usesMsKey && nums.length > 0 && Math.max(...nums) < 3600;
+      return rows.map(r => {
+        const ms = r.value.ms !== undefined ? r.value.ms : (treatAsSec ? r.value.num * 1000 : r.value.num);
+        return `${msToLrcTag(ms)} ${r.text}`;
+      }).join("\n");
+    }
+
+    // 從 API 回應中找出時間軸歌詞（字串 LRC 或逐行陣列）
+    function extractLrc(data, depth = 0) {
+      if (data === null || data === undefined || depth > 4) return "";
+      if (typeof data === "string") return LRC_TAG_TEST.test(data) ? data : "";
+      if (Array.isArray(data)) {
+        if (data.length && data.every(x => typeof x === "string")) {
+          const joined = data.join("\n");
+          return LRC_TAG_TEST.test(joined) ? joined : "";
+        }
+        return lineArrayToLrc(data);
+      }
+      if (typeof data === "object") {
+        const preferred = ["synced_lrc", "lrc", "syncedLyrics", "synced_lyrics", "synced", "lrcText", "lyric", "lyrics", "lines", "content", "data", "result"];
+        for (const k of preferred) {
+          if (k in data) {
+            const found = extractLrc(data[k], depth + 1);
+            if (found) return found;
+          }
+        }
+        for (const [k, v] of Object.entries(data)) {
+          if (preferred.includes(k)) continue;
+          if (typeof v === "string" && /lrc|synced/i.test(k) && LRC_TAG_TEST.test(v)) return v;
+          if (v && typeof v === "object") {
+            const found = extractLrc(v, depth + 1);
+            if (found) return found;
+          }
+        }
+      }
+      return "";
+    }
+
+    function applyLrcText(text, sourceLabel) {
+      const cleaned = normalizePastedLrc(text);
+      pasteLrcInput.value = cleaned;
+      rawLrcText = cleaned;
+      rebuildLyrics();
+      const lineCount = lyrics.filter(l => l.text).length;
+      if (lineCount === 0) {
+        statusEl.textContent = `「${sourceLabel}」的歌詞裡沒有可用的時間軸。`;
+        return false;
+      }
+      statusEl.textContent = `已載入「${sourceLabel}」共 ${lineCount} 行時間軸歌詞（偏移 ${parseInt(offsetInput.value, 10) || 0} ms）。`;
+      return true;
+    }
+
+    function renderSearchResults(songs) {
+      searchResultsEl.innerHTML = "";
+      if (!songs.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "找不到符合的歌曲，請換個關鍵字試試。";
+        searchResultsEl.appendChild(li);
+        return;
+      }
+      songs.forEach(song => {
+        const li = document.createElement("li");
+        const title = document.createElement("span");
+        title.className = "song-title";
+        title.textContent = song.title;
+        const meta = document.createElement("span");
+        meta.className = "song-meta";
+        meta.textContent = [song.artist, song.album].filter(Boolean).join(" · ");
+        li.append(title, meta);
+        li.addEventListener("click", () => {
+          searchResultsEl.querySelectorAll("li.selected").forEach(el => el.classList.remove("selected"));
+          li.classList.add("selected");
+          loadSongLyrics(song);
+        });
+        searchResultsEl.appendChild(li);
+      });
+    }
+
+    // ===== YouTube Data API v3 影片搜尋 =====
+    function decodeHtmlEntities(str) {
+      const t = document.createElement("textarea");
+      t.innerHTML = str;
+      return t.value;
+    }
+
+    async function fetchYouTubeVideos(q, signal) {
+      const apiKey = getYtApiKey();
+      if (!apiKey) throw new Error("請先在上方輸入 YouTube API 金鑰");
+      const params = new URLSearchParams({
+        part: "snippet",
+        type: "video",
+        videoEmbeddable: "true",
+        maxResults: String(YT_MAX_RESULTS),
+        q,
+        key: apiKey
+      });
+      let res;
+      try {
+        res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`, { signal });
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+        throw new Error("無法連線到 YouTube API");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const reason = data?.error?.errors?.[0]?.reason;
+        if (reason === "quotaExceeded") throw new Error("YouTube API 今日配額已用完");
+        if (reason === "keyInvalid" || /API key not valid/i.test(data?.error?.message || "")) throw new Error("YouTube API 金鑰無效，請確認後重新輸入");
+        throw new Error(data?.error?.message || `YouTube API 錯誤 HTTP ${res.status}`);
+      }
+      return (data.items || [])
+        .filter(it => it.id?.videoId)
+        .map(it => ({
+          id: it.id.videoId,
+          title: decodeHtmlEntities(it.snippet?.title || ""),
+          channel: decodeHtmlEntities(it.snippet?.channelTitle || ""),
+          thumb: it.snippet?.thumbnails?.medium?.url || it.snippet?.thumbnails?.default?.url || ""
+        }));
+    }
+
+    function renderVideoResults(videos, emptyText) {
+      videoResultsEl.innerHTML = "";
+      if (!videos.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = emptyText || "找不到相關影片。";
+        videoResultsEl.appendChild(li);
+        return;
+      }
+      videos.forEach(v => {
+        const li = document.createElement("li");
+        li.dataset.videoId = v.id;
+        if (v.id === currentVideoId) li.classList.add("selected");
+        const img = document.createElement("img");
+        img.src = v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+        img.alt = "";
+        img.loading = "lazy";
+        const info = document.createElement("div");
+        info.className = "video-info";
+        const title = document.createElement("span");
+        title.className = "song-title";
+        title.textContent = v.title;
+        const meta = document.createElement("span");
+        meta.className = "song-meta";
+        meta.textContent = v.channel;
+        info.append(title, meta);
+        li.append(img, info);
+        li.addEventListener("click", () => {
+          loadVideo(v.id);
+          statusEl.textContent = `已載入影片「${v.title}」。`;
+        });
+        videoResultsEl.appendChild(li);
+      });
+    }
+
+    function markSelectedVideo() {
+      videoResultsEl.querySelectorAll("li").forEach(li => {
+        li.classList.toggle("selected", li.dataset.videoId === currentVideoId);
+      });
+    }
+
+    async function searchLyricsPart(q, signal) {
+      const data = await apiGet(buildApiUrl(API_CONFIG.searchPath, { q }), signal);
+      const songs = pickResultArray(data).map(normalizeSong).filter(s => s && (s.id || s.lyricsUrl || s.inlineLrc));
+      renderSearchResults(songs);
+      return songs.length;
+    }
+
+    async function searchVideosPart(q, signal) {
+      const videos = await fetchYouTubeVideos(q, signal);
+      renderVideoResults(videos);
+      return videos;
+    }
+
+    // 同時搜尋 Mojim 歌詞與 YouTube 影片
+    async function searchSongs() {
+      const q = songQueryInput.value.trim();
+      if (!q) {
+        statusEl.textContent = "請輸入歌名或歌手再搜尋。";
+        return;
+      }
+      if (searchAbort) searchAbort.abort();
+      if (videoAbort) videoAbort.abort();
+      searchAbort = new AbortController();
+      const signal = searchAbort.signal;
+      resultsGrid.classList.remove("hidden");
+      statusEl.textContent = `搜尋「${q}」的歌詞與影片中...`;
+
+      const [lyr, vid] = await Promise.allSettled([searchLyricsPart(q, signal), searchVideosPart(q, signal)]);
+      if (signal.aborted) return;
+
+      const parts = [];
+      if (lyr.status === "fulfilled") {
+        parts.push(lyr.value ? `歌詞 ${lyr.value} 筆` : "歌詞沒有結果");
+      } else {
+        searchResultsEl.innerHTML = "";
+        parts.push(`歌詞搜尋失敗：${lyr.reason.message}`);
+      }
+      if (vid.status === "fulfilled") {
+        parts.push(vid.value.length ? `影片 ${vid.value.length} 部` : "影片沒有結果");
+      } else {
+        renderVideoResults([], `影片搜尋失敗：${vid.reason.message}`);
+        parts.push(`影片搜尋失敗：${vid.reason.message}`);
+      }
+      statusEl.textContent = `「${q}」：${parts.join("；")}。點選歌詞載入時間軸，點選影片載入播放。`;
+    }
+
+    // 選定歌曲後，用「歌名 歌手」重新找影片；尚未載入影片時自動載入第一部
+    async function matchVideoForSong(song) {
+      if (!getYtApiKey()) return;
+      if (videoAbort) videoAbort.abort();
+      videoAbort = new AbortController();
+      const signal = videoAbort.signal;
+      const q = [song.title, song.artist].filter(Boolean).join(" ");
+      try {
+        const videos = await fetchYouTubeVideos(q, signal);
+        if (signal.aborted) return;
+        renderVideoResults(videos);
+        if (!currentVideoId && videos[0]) {
+          loadVideo(videos[0].id);
+          statusEl.textContent += ` 已自動載入影片「${videos[0].title}」，不對的話可在右側改選。`;
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        renderVideoResults([], `影片搜尋失敗：${err.message}`);
+      }
+    }
+
+    async function loadSongLyrics(song) {
+      const label = song.artist ? `${song.title} - ${song.artist}` : song.title;
+      if (song.inlineLrc) {
+        if (applyLrcText(song.inlineLrc, label)) matchVideoForSong(song);
+        return;
+      }
+      if (lyricsAbort) lyricsAbort.abort();
+      lyricsAbort = new AbortController();
+      statusEl.textContent = `取回「${label}」的歌詞中...`;
+      try {
+        const url = /^https?:\/\//i.test(song.lyricsUrl)
+          ? song.lyricsUrl
+          : buildApiUrl(API_CONFIG.lyricsPath, { id: song.id });
+        const data = await apiGet(url, lyricsAbort.signal);
+        const lrc = extractLrc(data);
+        if (!lrc) {
+          statusEl.textContent = `「${label}」沒有時間軸歌詞（可能只有純文字歌詞），請試試其他版本。`;
+          return;
+        }
+        if (applyLrcText(lrc, label)) matchVideoForSong(song);
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        statusEl.textContent = `取回歌詞失敗：${err.message}`;
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", searchSongs);
+    songQueryInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        searchSongs();
+      }
+    });
+
     modeSelect.addEventListener("change", () => {
       const isTimer = modeSelect.value === "timer";
       timerBar.style.display = isTimer ? "flex" : "none";
@@ -526,22 +1113,28 @@
       clearLyricBlocks();
     });
 
-    document.getElementById("loadYtBtn").addEventListener("click", () => {
+    function loadVideo(id) {
       modeSelect.value = "yt";
       timerBar.style.display = "none";
       timerRunning = false;
-
-      const id = extractVideoId(document.getElementById("ytInput").value);
-      if (!id) {
-        statusEl.textContent = "無法辨識這個 YouTube 網址或影片 ID，請重新確認。";
-        return;
-      }
       if (ytReady && player) {
         player.loadVideoById(id);
       } else {
         pendingVideoId = id;
       }
+      currentVideoId = id;
+      document.getElementById("ytInput").value = `https://youtu.be/${id}`;
       lastActiveIdx = -2;
+      markSelectedVideo();
+    }
+
+    document.getElementById("loadYtBtn").addEventListener("click", () => {
+      const id = extractVideoId(document.getElementById("ytInput").value);
+      if (!id) {
+        statusEl.textContent = "無法辨識這個 YouTube 網址或影片 ID，請重新確認。";
+        return;
+      }
+      loadVideo(id);
       statusEl.textContent = `已載入 YouTube 影片 ID：${id}`;
     });
 
@@ -554,8 +1147,8 @@
         const matches = [...rawLine.matchAll(timeRegex)];
         if (matches.length === 0) continue;
 
+        // 空白歌詞行保留為間奏標記（到時間就清空畫面）
         const textPart = rawLine.replace(timeRegex, "").trim();
-        if (!textPart) continue;
 
         for (const m of matches) {
           const min = parseInt(m[1], 10);
@@ -678,6 +1271,8 @@
 
     document.getElementById("toggleHudBtn").addEventListener("click", toggleHud);
     window.addEventListener("keydown", (e) => {
+      const tagName = (e.target?.tagName || "").toLowerCase();
+      if (tagName === "input" || tagName === "textarea" || tagName === "select" || e.isComposing) return;
       if (e.key.toLowerCase() === "h") toggleHud();
     });
 
@@ -711,13 +1306,17 @@
       if (activeIdx === lastActiveIdx) return;
       lastActiveIdx = activeIdx;
 
-      if (activeIdx >= 0) {
+      if (activeIdx >= 0 && !lyrics[activeIdx].text) {
+        clearLyricBlocks();
+        placeholderHint.classList.add("hidden");
+      } else if (activeIdx >= 0) {
         renderFocusBlock(lyrics[activeIdx].text, activeIdx);
       } else {
         clearLyricBlocks();
         placeholderHint.classList.remove("hidden");
         currentLineEl.textContent = "♪ 前奏準備中 ♪";
-        nextLineEl.textContent = lyrics[0]?.text ? `第一句：${lyrics[0].text}` : "";
+        const firstLine = lyrics.find(l => l.text)?.text;
+        nextLineEl.textContent = firstLine ? `第一句：${firstLine}` : "";
       }
     }, 100);
   </script>
