@@ -461,7 +461,7 @@
       <div class="section-title">搜尋</div>
       <div class="row">
         <input id="songQuery" class="grow" type="text" placeholder="輸入歌名、歌手或歌詞片段，按 Enter 搜尋">
-        <button id="searchBtn" type="button">搜尋歌詞與影片</button>
+        <button id="searchBtn" type="button">搜尋歌詞</button>
       </div>
       <div id="resultsGrid" class="results-grid hidden">
         <div class="results-col">
@@ -724,6 +724,8 @@
     const YT_MAX_RESULTS = 8;
     let videoAbort = null;
     let currentVideoId = null;
+    let videoAutoLoaded = false;          // 目前影片是否由「點歌詞」自動載入（手動選的不會被覆蓋）
+    const videoSearchCache = new Map();   // 同一首歌重複點選不再耗用配額
     let searchAbort = null;
     let lyricsAbort = null;
 
@@ -941,7 +943,17 @@
         const reason = data?.error?.errors?.[0]?.reason;
         if (reason === "quotaExceeded") throw new Error("YouTube API 今日配額已用完");
         if (reason === "keyInvalid" || /API key not valid/i.test(data?.error?.message || "")) throw new Error("YouTube API 金鑰無效，請確認後重新輸入");
-        throw new Error(data?.error?.message || `YouTube API 錯誤 HTTP ${res.status}`);
+        const detailReason = (data?.error?.details || []).map(d => d?.reason).find(Boolean);
+        const code = detailReason || reason || data?.error?.status || "";
+        const hints = {
+          SERVICE_DISABLED: "此金鑰所屬專案尚未啟用 YouTube Data API v3",
+          accessNotConfigured: "此金鑰所屬專案尚未啟用 YouTube Data API v3",
+          API_KEY_SERVICE_BLOCKED: "金鑰的「API 限制」沒有包含 YouTube Data API v3",
+          API_KEY_HTTP_REFERRER_BLOCKED: "金鑰的「網站限制」不允許目前這個網址",
+          API_KEY_INVALID: "金鑰無效"
+        };
+        const msg = data?.error?.message || `YouTube API 錯誤 HTTP ${res.status}`;
+        throw new Error(hints[code] ? `${hints[code]}（${code}）` : (code ? `${msg}（${code}）` : msg));
       }
       return (data.items || [])
         .filter(it => it.id?.videoId)
@@ -1001,13 +1013,7 @@
       return songs.length;
     }
 
-    async function searchVideosPart(q, signal) {
-      const videos = await fetchYouTubeVideos(q, signal);
-      renderVideoResults(videos);
-      return videos;
-    }
-
-    // 同時搜尋 Mojim 歌詞與 YouTube 影片
+    // 搜尋 Mojim 歌詞（不呼叫 YouTube，點選歌曲後才搜尋影片以節省配額）
     async function searchSongs() {
       const q = songQueryInput.value.trim();
       if (!q) {
@@ -1015,44 +1021,45 @@
         return;
       }
       if (searchAbort) searchAbort.abort();
-      if (videoAbort) videoAbort.abort();
       searchAbort = new AbortController();
       const signal = searchAbort.signal;
       resultsGrid.classList.remove("hidden");
-      statusEl.textContent = `搜尋「${q}」的歌詞與影片中...`;
-
-      const [lyr, vid] = await Promise.allSettled([searchLyricsPart(q, signal), searchVideosPart(q, signal)]);
-      if (signal.aborted) return;
-
-      const parts = [];
-      if (lyr.status === "fulfilled") {
-        parts.push(lyr.value ? `歌詞 ${lyr.value} 筆` : "歌詞沒有結果");
-      } else {
+      statusEl.textContent = `搜尋「${q}」的歌詞中...`;
+      try {
+        const count = await searchLyricsPart(q, signal);
+        if (signal.aborted) return;
+        if (!videoResultsEl.children.length) renderVideoResults([], "點選左側歌曲後，會自動搜尋對應影片。");
+        statusEl.textContent = count
+          ? `「${q}」：找到歌詞 ${count} 筆，點選一首載入時間軸並搜尋影片。`
+          : `「${q}」沒有歌詞搜尋結果。`;
+      } catch (err) {
+        if (err.name === "AbortError") return;
         searchResultsEl.innerHTML = "";
-        parts.push(`歌詞搜尋失敗：${lyr.reason.message}`);
+        statusEl.textContent = `歌詞搜尋失敗：${err.message}`;
       }
-      if (vid.status === "fulfilled") {
-        parts.push(vid.value.length ? `影片 ${vid.value.length} 部` : "影片沒有結果");
-      } else {
-        renderVideoResults([], `影片搜尋失敗：${vid.reason.message}`);
-        parts.push(`影片搜尋失敗：${vid.reason.message}`);
-      }
-      statusEl.textContent = `「${q}」：${parts.join("；")}。點選歌詞載入時間軸，點選影片載入播放。`;
     }
 
-    // 選定歌曲後，用「歌名 歌手」重新找影片；尚未載入影片時自動載入第一部
+    // 點選歌曲後，用「歌名 歌手」搜尋影片；手動選過的影片不會被自動換掉
     async function matchVideoForSong(song) {
-      if (!getYtApiKey()) return;
+      if (!getYtApiKey()) {
+        renderVideoResults([], "請先在上方輸入 YouTube API 金鑰，才能搜尋影片。");
+        return;
+      }
       if (videoAbort) videoAbort.abort();
       videoAbort = new AbortController();
       const signal = videoAbort.signal;
       const q = [song.title, song.artist].filter(Boolean).join(" ");
+      renderVideoResults([], `搜尋「${q}」的影片中...`);
       try {
-        const videos = await fetchYouTubeVideos(q, signal);
+        let videos = videoSearchCache.get(q);
+        if (!videos) {
+          videos = await fetchYouTubeVideos(q, signal);
+          videoSearchCache.set(q, videos);
+        }
         if (signal.aborted) return;
         renderVideoResults(videos);
-        if (!currentVideoId && videos[0]) {
-          loadVideo(videos[0].id);
+        if ((!currentVideoId || videoAutoLoaded) && videos[0]) {
+          loadVideo(videos[0].id, true);
           statusEl.textContent += ` 已自動載入影片「${videos[0].title}」，不對的話可在右側改選。`;
         }
       } catch (err) {
@@ -1113,7 +1120,8 @@
       clearLyricBlocks();
     });
 
-    function loadVideo(id) {
+    function loadVideo(id, auto = false) {
+      videoAutoLoaded = auto;
       modeSelect.value = "yt";
       timerBar.style.display = "none";
       timerRunning = false;
