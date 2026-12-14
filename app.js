@@ -40,6 +40,7 @@ const currentLineEl = document.getElementById("currentLine");
 const nextLineEl = document.getElementById("nextLine");
 const placeholderHint = document.getElementById("placeholderHint");
 const lyricOverlay = document.getElementById("lyricOverlay");
+const playerWrap = document.getElementById("playerWrap");
 const offsetInput = document.getElementById("offsetInput");
 const pasteLrcInput = document.getElementById("pasteLrcInput");
 
