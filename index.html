@@ -4,6 +4,12 @@
 <head>
   <meta charset="UTF-8">
   <title>YouTube + 本機 LRC 同步歌詞（多樣式特效版）</title>
+  <script>
+    // 網址加上 ?view=obs：OBS 瀏覽器來源用的純字幕模式
+    if (new URLSearchParams(location.search).get("view") === "obs") {
+      document.documentElement.classList.add("obs-view");
+    }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 
@@ -17,6 +23,13 @@
         <input id="ytApiKeyInput" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="貼上 YouTube Data API v3 金鑰（只存在這個瀏覽器）">
         <button id="toggleKeyBtn" type="button" class="secondary">顯示</button>
         <button id="clearKeyBtn" type="button" class="secondary">清除</button>
+      </div>
+      <div class="row">
+        <label for="obsUrlInput" class="field-label">OBS WebSocket</label>
+        <input id="obsUrlInput" class="grow" type="text" spellcheck="false" value="ws://127.0.0.1:4455" aria-label="OBS WebSocket 位址">
+        <input id="obsPasswordInput" class="grow" type="password" autocomplete="off" placeholder="OBS WebSocket 密碼" aria-label="OBS WebSocket 密碼">
+        <button id="obsConnectBtn" type="button">連線 OBS</button>
+        <span id="obsStatus" class="obs-status">未連線</span>
       </div>
     </div>
 

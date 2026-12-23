@@ -1,3 +1,6 @@
+// ?view=obs：OBS 純字幕模式（index.html 開頭判斷網址後，在 <html> 加上 obs-view 這個 class）
+const IS_OBS_VIEW = document.documentElement.classList.contains("obs-view");
+
 let player = null;
 let ytReady = false;
 let pendingVideoId = null;
@@ -88,9 +91,11 @@ function calcFittedFontSize(text, preset) {
   return size;
 }
 
-const tag = document.createElement("script");
-tag.src = "https://www.youtube.com/iframe_api";
-document.body.appendChild(tag);
+if (!IS_OBS_VIEW) {
+  const tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  document.body.appendChild(tag);
+}
 
 window.onYouTubeIframeAPIReady = function () {
   player = new YT.Player("player", {
@@ -626,6 +631,7 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
   timerSeek.value = 0;
   lastActiveIdx = -2;
   clearLyricBlocks();
+  setOverlayState({ type: "clear" });
 });
 
 timerSeek.addEventListener("input", () => {
@@ -929,12 +935,228 @@ function toggleHud() {
 
 document.getElementById("toggleHudBtn").addEventListener("click", toggleHud);
 window.addEventListener("keydown", (e) => {
+  if (IS_OBS_VIEW) return;
   const tagName = (e.target?.tagName || "").toLowerCase();
   if (tagName === "input" || tagName === "textarea" || tagName === "select" || e.isComposing) return;
   if (e.key.toLowerCase() === "h") toggleHud();
 });
 
+// ===== OBS WebSocket（obs-websocket 5.x，OBS 28 以上內建）=====
+// 控制端連到 OBS WebSocket，透過 obs-browser 的 emit_event 把字幕事件送進所有瀏覽器來源。
+// OBS 純字幕模式（同一個 index.html 加上 ?view=obs）不需要任何網路連線，只要監聽 window 事件。
+const OBS_EVENT_NAME = "lyric-focus";
+
+// SHA-256 → base64（Web Crypto）
+// 控制端放在 GitHub Pages（HTTPS），crypto.subtle 一定可用；
+// 非 HTTPS 開啟時 Chrome 也會擋下連到本機 OBS 的連線，所以不需要其他備援。
+async function sha256Base64(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  let bin = "";
+  new Uint8Array(digest).forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+// obs-websocket 5 驗證：base64(sha256(base64(sha256(密碼 + salt)) + challenge))
+async function obsAuthString(password, salt, challenge) {
+  const secret = await sha256Base64(password + salt);
+  return sha256Base64(secret + challenge);
+}
+
+function createObsClient({ getUrl, getPassword, onStatus, onRequestError, onRequestOk }) {
+  let ws = null;
+  let identified = false;
+  let wanted = false;
+  let retryTimer = null;
+  let reqId = 0;
+
+  function scheduleRetry(ms) {
+    clearTimeout(retryTimer);
+    if (wanted) retryTimer = setTimeout(open, ms);
+  }
+
+  function open() {
+    clearTimeout(retryTimer);
+    if (!window.isSecureContext || !window.crypto?.subtle) {
+      wanted = false;
+      onStatus("error", "請用 HTTPS 網址（GitHub Pages）開啟控制端，才能連線 OBS");
+      return;
+    }
+    if (ws) { const old = ws; ws = null; try { old.close(); } catch (_) { } }
+    identified = false;
+    onStatus("connecting");
+    let sock;
+    try {
+      sock = new WebSocket(getUrl(), "obswebsocket.json");
+    } catch (err) {
+      wanted = false;
+      onStatus("error", `位址格式錯誤：${err.message}`);
+      return;
+    }
+    ws = sock;
+
+    sock.onmessage = async (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (msg.op === 0) {
+        // Hello → Identify（控制端不需要訂閱任何 OBS 事件）
+        const d = { rpcVersion: 1, eventSubscriptions: 0 };
+        const auth = msg.d?.authentication;
+        if (auth) {
+          const pw = getPassword();
+          if (!pw) {
+            wanted = false;
+            ws = null;                 // 先解除綁定，避免 onclose 把錯誤訊息蓋成「未連線」
+            identified = false;
+            sock.close();
+            onStatus("error", "OBS WebSocket 有設定密碼，請輸入密碼");
+            return;
+          }
+          d.authentication = await obsAuthString(pw, auth.salt, auth.challenge);
+        }
+        sock.send(JSON.stringify({ op: 1, d }));
+      } else if (msg.op === 2) {
+        identified = true;
+        onStatus("connected");
+      } else if (msg.op === 7) {
+        const st = msg.d?.requestStatus;
+        if (st && !st.result) onRequestError(st.comment || `錯誤代碼 ${st.code}`);
+        else if (st) onRequestOk();
+      }
+    };
+
+    sock.onclose = (ev) => {
+      if (ws !== sock) return;
+      ws = null;
+      identified = false;
+      if (ev.code === 4009) {
+        wanted = false;
+        onStatus("error", "OBS WebSocket 密碼錯誤");
+        return;
+      }
+      onStatus(wanted ? "retrying" : "disconnected");
+      scheduleRetry(3000);
+    };
+  }
+
+  return {
+    connect() { wanted = true; open(); },
+    disconnect() {
+      wanted = false;
+      clearTimeout(retryTimer);
+      if (ws) { const s = ws; ws = null; identified = false; s.close(); }
+      onStatus("disconnected");
+    },
+    // 透過 obs-browser 把事件送進所有瀏覽器來源
+    emitToBrowserSources(eventName, data) {
+      if (!ws || !identified) return false;
+      ws.send(JSON.stringify({
+        op: 6,
+        d: {
+          requestType: "CallVendorRequest",
+          requestId: `lf-${++reqId}`,
+          requestData: {
+            vendorName: "obs-browser",
+            requestType: "emit_event",
+            requestData: { event_name: eventName, event_data: data }
+          }
+        }
+      }));
+      return true;
+    },
+    get connected() { return identified; },
+    get wanted() { return wanted; }
+  };
+}
+
+// ----- 控制端：連線設定與字幕同步 -----
+const obsUrlInput = document.getElementById("obsUrlInput");
+const obsPasswordInput = document.getElementById("obsPasswordInput");
+const obsConnectBtn = document.getElementById("obsConnectBtn");
+const obsStatusEl = document.getElementById("obsStatus");
+const OBS_STORAGE = "obsWsConfig";
+let overlayState = { type: "clear" };   // 目前要顯示在 OBS 的狀態
+let relayFailed = false;                // OBS 轉送失敗中（例如沒有瀏覽器來源外掛）
+
+try {
+  const saved = JSON.parse(localStorage.getItem(OBS_STORAGE) || "{}");
+  if (saved.url) obsUrlInput.value = saved.url;
+  if (saved.password) obsPasswordInput.value = saved.password;
+} catch (_) { }
+
+function saveObsConfig(autoConnect) {
+  try {
+    localStorage.setItem(OBS_STORAGE, JSON.stringify({
+      url: obsUrlInput.value.trim(),
+      password: obsPasswordInput.value,
+      autoConnect
+    }));
+  } catch (_) { }
+}
+
+const OBS_STATUS_TEXT = {
+  connecting: "連線中...",
+  connected: "已連線，字幕會同步到 OBS",
+  retrying: "連線中斷，重新連線中...",
+  disconnected: "未連線"
+};
+
+function setObsStatus(state, text) {
+  obsStatusEl.className = `obs-status ${state}`;
+  obsStatusEl.textContent = text;
+}
+
+const obsClient = createObsClient({
+  getUrl: () => obsUrlInput.value.trim() || "ws://127.0.0.1:4455",
+  getPassword: () => obsPasswordInput.value,
+  onStatus: (state, detail) => {
+    setObsStatus(state, state === "error" ? detail : (OBS_STATUS_TEXT[state] || state));
+    const on = !!(obsClient && obsClient.wanted);
+    obsConnectBtn.textContent = on ? "中斷連線" : "連線 OBS";
+    obsConnectBtn.classList.toggle("secondary", on);
+    if (state === "connected") { relayFailed = false; sendOverlayState(); }
+    if (state === "error") saveObsConfig(false);
+  },
+  onRequestError: (reason) => {
+    relayFailed = true;
+    setObsStatus("error", `OBS 無法轉送字幕：${reason}`);
+  },
+  onRequestOk: () => {
+    if (!relayFailed) return;
+    relayFailed = false;
+    setObsStatus("connected", OBS_STATUS_TEXT.connected);
+  }
+});
+
+obsConnectBtn.addEventListener("click", () => {
+  if (obsClient.wanted) {
+    obsClient.disconnect();
+    saveObsConfig(false);
+  } else {
+    saveObsConfig(true);
+    obsClient.connect();
+  }
+});
+
+function sendOverlayState() {
+  obsClient.emitToBrowserSources(OBS_EVENT_NAME, overlayState);
+}
+
+function setOverlayState(state) {
+  overlayState = state;
+  sendOverlayState();
+}
+
+// 每 2 秒重送目前狀態：OBS 純字幕畫面重新整理或剛加入場景時也能立即對上
 setInterval(() => {
+  if (!IS_OBS_VIEW && obsClient.connected) sendOverlayState();
+}, 2000);
+
+// 上次是連線狀態就自動重連
+try {
+  if (!IS_OBS_VIEW && JSON.parse(localStorage.getItem(OBS_STORAGE) || "{}").autoConnect) obsClient.connect();
+} catch (_) { }
+
+if (!IS_OBS_VIEW) setInterval(() => {
   const nowPerf = performance.now();
   let currentMs = null;
 
@@ -969,9 +1191,12 @@ setInterval(() => {
   if (activeIdx >= 0 && !lyrics[activeIdx].text) {
     clearLyricBlocks();
     placeholderHint.classList.add("hidden");
+    setOverlayState({ type: "clear" });
   } else if (activeIdx >= 0) {
     renderLyricLine(lyrics[activeIdx].text, activeIdx);
+    setOverlayState({ type: "line", idx: activeIdx, text: lyrics[activeIdx].text, style: currentStyle });
   } else {
+    setOverlayState({ type: "clear" });
     clearLyricBlocks();
     placeholderHint.classList.remove("hidden");
     currentLineEl.textContent = "♪ 前奏準備中 ♪";
@@ -979,3 +1204,35 @@ setInterval(() => {
     nextLineEl.textContent = firstLine ? `第一句：${firstLine}` : "";
   }
 }, 100);
+
+// ===== OBS 純字幕模式：接收控制端經由 OBS 送來的字幕事件 =====
+if (IS_OBS_VIEW) {
+  const VALID_STYLES = ["focus-box", "soft-wave", "blur-pop"];
+  let lastKey = "";
+
+  window.addEventListener(OBS_EVENT_NAME, (e) => {
+    let state = e.detail;
+    if (typeof state === "string") {
+      try { state = JSON.parse(state); } catch (_) { return; }
+    }
+    if (!state || typeof state !== "object") return;
+    const style = VALID_STYLES.includes(state.style) ? state.style : "focus-box";
+    const key = state.type === "line" ? `${style}|${state.idx}|${state.text}` : "clear";
+    if (key === lastKey) return;   // 控制端每 2 秒重送一次，同一句不重播動畫
+    lastKey = key;
+    if (state.type === "line" && state.text) {
+      currentStyle = style;          // 跟著控制端選的字幕樣式
+      renderLyricLine(state.text, Number(state.idx) || 0);
+    } else {
+      clearLyricBlocks();
+    }
+  });
+
+  // 在一般瀏覽器開 ?view=obs 時，顯示使用說明
+  if (!window.obsstudio) {
+    const note = document.createElement("div");
+    note.className = "not-in-obs";
+    note.innerHTML = "這是 OBS 純字幕模式（?view=obs）。<br>請在 OBS 新增「瀏覽器」來源，網址填這個網址，寬 1920、高 1080。<br>字幕由外部瀏覽器開啟的控制端（不加 ?view=obs）連上 OBS WebSocket 後同步過來。";
+    document.body.appendChild(note);
+  }
+}

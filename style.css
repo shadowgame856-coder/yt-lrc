@@ -26,6 +26,55 @@ body.hud-hidden .lyric-overlay {
   background: transparent;
 }
 
+/* ===== OBS 純字幕模式（?view=obs）：只留透明背景、貼齊整個畫面的字幕區 ===== */
+html.obs-view,
+html.obs-view body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+html.obs-view .controls,
+html.obs-view .player-wrap,
+html.obs-view .placeholder-hint {
+  display: none !important;
+}
+
+html.obs-view .stage {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+html.obs-view .lyric-overlay {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* 在一般瀏覽器開 ?view=obs 時的說明（OBS 中不會出現） */
+.not-in-obs {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #14161c;
+  color: #cbd5e1;
+  font: 16px/1.7 "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  text-align: center;
+}
+
 /* 控制面板：統一的區塊、欄位與按鈕樣式 */
 .controls {
   max-width: 960px;
@@ -146,6 +195,30 @@ body.hud-hidden .lyric-overlay {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* OBS 連線狀態 */
+.obs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+.obs-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6b7280;
+}
+
+.obs-status.connected { color: #86efac; }
+.obs-status.connected::before { background: #22c55e; }
+.obs-status.connecting::before,
+.obs-status.retrying::before { background: #f59e0b; }
+.obs-status.error { color: #fca5a5; }
+.obs-status.error::before { background: #ef4444; }
 
 .file-btn input[type="file"] {
   display: none;
