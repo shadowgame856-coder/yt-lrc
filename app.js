@@ -1205,6 +1205,11 @@ const obsConnectBtn = document.getElementById("obsConnectBtn");
 const obsStatusEl = document.getElementById("obsStatus");
 const obsStatusMini = document.getElementById("obsStatusMini");
 const OBS_STORAGE = "obsWsConfig";
+
+// 同時開了多個控制端時，只讓「最後連上 OBS 的那個」送字幕，避免 OBS 畫面在不同狀態間來回跳
+const CONTROL_ID = Math.random().toString(36).slice(2, 10);   // 這個分頁的識別碼
+let controlSince = 0;                                         // 這個分頁連上 OBS 的時間
+const controlChannel = "BroadcastChannel" in window ? new BroadcastChannel("lyric-focus-control") : null;
 let overlayState = { type: "clear" };   // 目前要顯示在 OBS 的狀態
 let relayFailed = false;                // OBS 轉送失敗中（例如沒有瀏覽器來源外掛）
 
@@ -1256,7 +1261,13 @@ const obsClient = createObsClient({
     const on = !!(obsClient && obsClient.wanted);
     obsConnectBtn.textContent = on ? "中斷連線" : "連線 OBS";
     obsConnectBtn.classList.toggle("secondary", on);
-    if (state === "connected") { relayFailed = false; sendOverlayState(); }
+    if (state === "connected") {
+      relayFailed = false;
+      controlSince = Date.now();
+      // 通知同一個瀏覽器的其他控制端分頁：由這個分頁接手
+      if (controlChannel) controlChannel.postMessage({ type: "takeover", id: CONTROL_ID, since: controlSince });
+      sendOverlayState();
+    }
     if (state === "error") saveObsConfig(false);
   },
   onRequestError: (reason) => {
@@ -1302,7 +1313,18 @@ obsConnectBtn.addEventListener("click", () => {
 });
 
 function sendOverlayState() {
-  obsClient.emitToBrowserSources(OBS_EVENT_NAME, overlayState);
+  obsClient.emitToBrowserSources(OBS_EVENT_NAME, { ...overlayState, sender: CONTROL_ID, since: controlSince });
+}
+
+// 其他分頁接手後，這個分頁中斷連線（仍保留自動連線設定），需要時按「連線 OBS」可再搶回控制
+if (controlChannel && !IS_OBS_VIEW) {
+  controlChannel.addEventListener("message", (e) => {
+    const msg = e.data;
+    if (!msg || msg.type !== "takeover" || msg.id === CONTROL_ID || !obsClient.wanted) return;
+    obsClient.disconnect();
+    setObsStatus("disconnected", "另一個分頁已接手 OBS 控制；要改用這個分頁請按「連線 OBS」");
+    obsStatusMini.textContent = "OBS 由其他分頁控制";
+  });
 }
 
 function setOverlayState(state) {
@@ -1377,12 +1399,32 @@ if (IS_OBS_VIEW) {
   const VALID_STYLES = ["focus-box", "soft-wave", "blur-pop"];
   let lastKey = "";
 
+  // 多個控制端同時連線時（例如兩個瀏覽器），只跟隨最後連上 OBS 的那一個；
+  // 它超過 5 秒沒有送資料（已關閉）才改聽其他控制端
+  const SENDER_TIMEOUT_MS = 5000;
+  let activeSender = null;   // { id, since, lastHeard }
+
+  function acceptSender(state) {
+    if (!state.sender) return true;   // 舊版控制端沒有識別碼，照常接受
+    const now = Date.now();
+    const since = Number(state.since) || 0;
+    const isActive = activeSender && state.sender === activeSender.id;
+    const isNewer = activeSender && since > activeSender.since;
+    const activeGone = activeSender && now - activeSender.lastHeard > SENDER_TIMEOUT_MS;
+    if (!activeSender || isActive || isNewer || activeGone) {
+      activeSender = { id: state.sender, since: Math.max(since, isActive ? activeSender.since : 0), lastHeard: now };
+      return true;
+    }
+    return false;   // 較早連上的控制端：忽略
+  }
+
   window.addEventListener(OBS_EVENT_NAME, (e) => {
     let state = e.detail;
     if (typeof state === "string") {
       try { state = JSON.parse(state); } catch (_) { return; }
     }
     if (!state || typeof state !== "object") return;
+    if (!acceptSender(state)) return;
     const style = VALID_STYLES.includes(state.style) ? state.style : "focus-box";
     const key = state.type === "line" ? `${style}|${state.idx}|${state.text}` : "clear";
     if (key === lastKey) return;   // 控制端每 2 秒重送一次，同一句不重播動畫
