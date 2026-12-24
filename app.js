@@ -834,18 +834,49 @@ document.getElementById("lrcFileInput").addEventListener("change", (e) => {
   reader.readAsText(file, "UTF-8");
 });
 
-document.getElementById("cleanAndApplyBtn").addEventListener("click", () => {
+// 比對兩份 LRC 是否為同一首：去掉時間標記後，新歌詞有一半以上的句子在舊歌詞裡出現，就算同一首
+// （修錯字、調整幾句時間仍算同一首；整份換成別首歌則不算）
+function lyricLineSet(text) {
+  return new Set(String(text || "").split(/\r?\n/)
+    .map(l => l.replace(/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g, "").replace(/\s+/g, ""))
+    .filter(Boolean));
+}
+
+function isSameSongLyrics(oldText, newText) {
+  const oldSet = lyricLineSet(oldText);
+  const newSet = lyricLineSet(newText);
+  if (!oldSet.size || !newSet.size) return false;
+  let shared = 0;
+  newSet.forEach(line => { if (oldSet.has(line)) shared++; });
+  return shared / newSet.size >= 0.5;
+}
+
+// 「整理並套用」：整理歌詞框的內容並套用；成功回傳 true（加入歌單時也會用到）
+function applyPastedLrc() {
   const raw = pasteLrcInput.value;
   if (!raw.trim()) {
     statusEl.textContent = "請先在貼上區貼入歌詞內容。";
-    return;
+    return false;
   }
   const cleanedText = normalizePastedLrc(raw);
+  if (!cleanedText) {
+    statusEl.textContent = "歌詞框裡找不到時間軸（例如 [00:12.34]），請確認貼上的是 LRC 格式。";
+    return false;
+  }
+  const sameSong = isSameSongLyrics(rawLrcText, cleanedText);
   pasteLrcInput.value = cleanedText;
   rawLrcText = cleanedText;
   rebuildLyrics();
+  // 貼上的是另一首歌：忘掉原本記住的歌名與 Mojim ID，加入歌單時才會詢問歌名、不會覆蓋上一首
+  if (!sameSong && currentSongMeta) {
+    currentSongMeta = null;
+    if (activePlaylistId) { activePlaylistId = null; renderPlaylist(); }
+  }
   statusEl.textContent = `已自動整理並套用 ${lyrics.length} 行歌詞。`;
-});
+  return true;
+}
+
+document.getElementById("cleanAndApplyBtn").addEventListener("click", applyPastedLrc);
 
 document.getElementById("downloadCleanedBtn").addEventListener("click", () => {
   const textToSave = (pasteLrcInput.value || rawLrcText || "").trim();
@@ -1168,8 +1199,13 @@ function renderPlaylist() {
 
 // 把目前載入的歌詞、影片、偏移與樣式存進歌單；同一首（同 Mojim ID 或同歌名＋歌手）會更新而不重複新增
 function addCurrentToPlaylist() {
+  // 歌詞框裡有還沒按「整理並套用」的內容：先自動套用再加入
+  const pending = pasteLrcInput.value.trim();
+  if (pending && normalizePastedLrc(pending) !== rawLrcText) {
+    if (!applyPastedLrc()) return;
+  }
   if (!rawLrcText.trim()) {
-    statusEl.textContent = "請先載入歌詞（搜尋點選、貼上或選取 .lrc），再加入歌單。";
+    statusEl.textContent = "請先載入歌詞（搜尋點選歌曲、在歌詞框貼上 LRC，或選取 .lrc），再加入歌單。";
     return;
   }
   let title = currentSongMeta?.title || "";
