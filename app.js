@@ -666,8 +666,9 @@ async function matchVideoForSong(song) {
 
 async function loadSongLyrics(song) {
   const label = song.artist ? `${song.title} - ${song.artist}` : song.title;
+  const meta = { title: song.title, artist: song.artist || "", mojimId: song.id || "" };
   if (song.inlineLrc) {
-    if (applyLrcText(song.inlineLrc, label)) matchVideoForSong(song);
+    if (applyLrcText(song.inlineLrc, label)) { currentSongMeta = meta; matchVideoForSong(song); }
     return;
   }
   if (lyricsAbort) lyricsAbort.abort();
@@ -683,7 +684,7 @@ async function loadSongLyrics(song) {
       statusEl.textContent = `「${label}」沒有時間軸歌詞（可能只有純文字歌詞），請試試其他版本。`;
       return;
     }
-    if (applyLrcText(lrc, label)) matchVideoForSong(song);
+    if (applyLrcText(lrc, label)) { currentSongMeta = meta; matchVideoForSong(song); }
   } catch (err) {
     if (err.name === "AbortError") return;
     statusEl.textContent = `取回歌詞失敗：${err.message}`;
@@ -827,6 +828,7 @@ document.getElementById("lrcFileInput").addEventListener("change", (e) => {
   reader.onload = (ev) => {
     rawLrcText = String(ev.target?.result || "");
     pasteLrcInput.value = rawLrcText;
+    currentSongMeta = { title: file.name.replace(/\.[^.]+$/, ""), artist: "", mojimId: "" };
     rebuildLyrics();
   };
   reader.readAsText(file, "UTF-8");
@@ -1070,6 +1072,369 @@ window.addEventListener("keydown", (e) => {
   if (tagName === "input" || tagName === "textarea" || tagName === "select" || e.isComposing) return;
   if (e.key.toLowerCase() === "h") toggleHud();
 });
+
+// ===== 歌單：每首存下歌詞、影片、偏移與樣式，點一下就全部套用 =====
+const PLAYLIST_STORAGE = "lyricPlaylist";
+const STYLE_LABELS = { "focus-box": "樣式1", "soft-wave": "樣式2", "blur-pop": "樣式3" };
+const playlistList = document.getElementById("playlistList");
+const playlistEmpty = document.getElementById("playlistEmpty");
+const playlistCount = document.getElementById("playlistCount");
+let playlist = [];               // [{ id, title, artist, mojimId, videoId, lrc, offset, style }]
+let activePlaylistId = null;     // 目前播放中的曲目
+let currentSongMeta = null;      // 目前載入的歌名／歌手（搜尋點選或從歌單播放時記下）
+
+function newPlaylistId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function normalizeStyle(v) {
+  const t = String(v || "").trim().toLowerCase();
+  if (STYLE_LABELS[t]) return t;
+  if (/3|blur/.test(t)) return "blur-pop";
+  if (/2|soft|wave/.test(t)) return "soft-wave";
+  return "focus-box";
+}
+
+function loadPlaylist() {
+  try {
+    const data = JSON.parse(store.get("localStorage", PLAYLIST_STORAGE) || "[]");
+    playlist = Array.isArray(data) ? data.filter(x => x && x.title) : [];
+  } catch (_) {
+    playlist = [];
+  }
+}
+
+function savePlaylist() {
+  store.set("localStorage", PLAYLIST_STORAGE, JSON.stringify(playlist));
+}
+
+function renderPlaylist() {
+  playlistList.innerHTML = "";
+  playlist.forEach((item, idx) => {
+    const li = document.createElement("li");
+    li.className = "playlist-item" + (item.id === activePlaylistId ? " active" : "");
+    li.dataset.id = item.id;
+    li.draggable = true;
+    li.tabIndex = 0;
+    li.title = "點一下播放；拖曳可調整順序";
+
+    const num = document.createElement("span");
+    num.className = "pl-index";
+    num.textContent = item.id === activePlaylistId ? "▶" : String(idx + 1);
+
+    const info = document.createElement("div");
+    info.className = "pl-info";
+    const title = document.createElement("span");
+    title.className = "pl-title";
+    title.textContent = item.title;
+    const meta = document.createElement("span");
+    meta.className = "pl-meta";
+    const parts = [];
+    if (item.artist) parts.push(item.artist);
+    parts.push(item.videoId ? "有影片" : "無影片");
+    if (item.offset) parts.push(formatOffset(item.offset));
+    if (!item.lrc) parts.push(item.mojimId ? "播放時取歌詞" : "沒有歌詞");
+    meta.textContent = parts.join(" · ");
+    info.append(title, meta);
+
+    const actions = document.createElement("div");
+    actions.className = "pl-actions";
+    const renameBtn = document.createElement("button");
+    renameBtn.type = "button";
+    renameBtn.textContent = "✎";
+    renameBtn.title = "改名";
+    renameBtn.setAttribute("aria-label", `改名：${item.title}`);
+    renameBtn.addEventListener("click", (e) => { e.stopPropagation(); renamePlaylistItem(item.id); });
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "pl-delete";
+    delBtn.textContent = "✕";
+    delBtn.title = "從歌單刪除";
+    delBtn.setAttribute("aria-label", `刪除：${item.title}`);
+    delBtn.addEventListener("click", (e) => { e.stopPropagation(); deletePlaylistItem(item.id); });
+    actions.append(renameBtn, delBtn);
+
+    li.append(num, info, actions);
+    li.addEventListener("click", () => playPlaylistItem(item.id));
+    li.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); playPlaylistItem(item.id); }
+    });
+    bindPlaylistDrag(li);
+    playlistList.appendChild(li);
+  });
+  playlistCount.textContent = `${playlist.length} 首`;
+  playlistEmpty.classList.toggle("hidden", playlist.length > 0);
+}
+
+// 把目前載入的歌詞、影片、偏移與樣式存進歌單；同一首（同 Mojim ID 或同歌名＋歌手）會更新而不重複新增
+function addCurrentToPlaylist() {
+  if (!rawLrcText.trim()) {
+    statusEl.textContent = "請先載入歌詞（搜尋點選、貼上或選取 .lrc），再加入歌單。";
+    return;
+  }
+  let title = currentSongMeta?.title || "";
+  const artist = currentSongMeta?.artist || "";
+  if (!title) {
+    const guess = lyrics.find(l => l.text)?.text || "";
+    title = (window.prompt("這首歌的名稱？", guess) || "").trim();
+    if (!title) return;
+  }
+  const entry = {
+    title,
+    artist,
+    mojimId: currentSongMeta?.mojimId || "",
+    videoId: currentVideoId || "",
+    lrc: rawLrcText,
+    offset: offsetMs,
+    style: currentStyle
+  };
+  const existing = playlist.find(p =>
+    (entry.mojimId && p.mojimId === entry.mojimId) || (p.title === title && (p.artist || "") === artist));
+  if (existing) {
+    Object.assign(existing, entry);
+    activePlaylistId = existing.id;
+    statusEl.textContent = `已更新歌單中的「${title}」。`;
+  } else {
+    entry.id = newPlaylistId();
+    playlist.push(entry);
+    activePlaylistId = entry.id;
+    statusEl.textContent = `已加入歌單：「${title}」。`;
+  }
+  savePlaylist();
+  renderPlaylist();
+}
+
+async function playPlaylistItem(id) {
+  const item = playlist.find(p => p.id === id);
+  if (!item) return;
+  const label = item.artist ? `${item.title} - ${item.artist}` : item.title;
+  activePlaylistId = item.id;
+  renderPlaylist();
+
+  // 偏移與樣式
+  offsetMs = Number(item.offset) || 0;
+  offsetText.textContent = formatOffset(offsetMs);
+  currentStyle = normalizeStyle(item.style);
+  syncStyleButtons();
+
+  // 歌詞：Excel 只填 Mojim ID 時，第一次播放才去抓，抓到後存回歌單
+  let lrc = item.lrc || "";
+  if (!lrc && item.mojimId) {
+    statusEl.textContent = `取回「${label}」的歌詞中...`;
+    try {
+      const data = await apiGet(buildApiUrl(API_CONFIG.lyricsPath, { id: item.mojimId }));
+      lrc = extractLrc(data);
+      if (lrc) {
+        item.lrc = normalizePastedLrc(lrc);
+        savePlaylist();
+        renderPlaylist();
+      }
+    } catch (err) {
+      statusEl.textContent = `取回「${label}」的歌詞失敗：${err.message}`;
+      return;
+    }
+    if (activePlaylistId !== item.id) return;   // 等待期間已點了別首
+  }
+  if (!lrc) {
+    statusEl.textContent = `「${label}」沒有歌詞，請在 Excel 填入 LRC 歌詞或 Mojim ID。`;
+    return;
+  }
+  if (!applyLrcText(lrc, label)) return;
+  currentSongMeta = { title: item.title, artist: item.artist || "", mojimId: item.mojimId || "" };
+
+  // 影片：有就載入並播放；沒有就切回計時器模式，從 0 開始待命
+  if (item.videoId) {
+    loadVideo(item.videoId);
+    statusEl.textContent += " 影片載入中。";
+  } else {
+    // 停掉上一首的影片，避免它繼續播放，或被誤存成這首的影片
+    if (ytReady && player && typeof player.stopVideo === "function") player.stopVideo();
+    currentVideoId = null;
+    if (playerWrap) playerWrap.classList.remove("has-video");
+    document.getElementById("ytInput").value = "";
+    markSelectedVideo();
+    modeSelect.value = "timer";
+    timerBar.style.display = "flex";
+    timerRunning = false;
+    elapsedMs = 0;
+    timerSeek.value = 0;
+    statusEl.textContent += " 這首沒有影片，請用計時器播放。";
+  }
+  lastActiveIdx = -2;
+}
+
+function renamePlaylistItem(id) {
+  const item = playlist.find(p => p.id === id);
+  if (!item) return;
+  const name = (window.prompt("新的歌名：", item.title) || "").trim();
+  if (!name || name === item.title) return;
+  item.title = name;
+  if (item.id === activePlaylistId && currentSongMeta) currentSongMeta.title = name;
+  savePlaylist();
+  renderPlaylist();
+}
+
+function deletePlaylistItem(id) {
+  const item = playlist.find(p => p.id === id);
+  if (!item || !window.confirm(`從歌單刪除「${item.title}」？`)) return;
+  playlist = playlist.filter(p => p.id !== id);
+  if (activePlaylistId === id) activePlaylistId = null;
+  savePlaylist();
+  renderPlaylist();
+  statusEl.textContent = `已從歌單刪除「${item.title}」。`;
+}
+
+// 拖曳調整順序
+let draggingId = null;
+function bindPlaylistDrag(li) {
+  li.addEventListener("dragstart", (e) => {
+    draggingId = li.dataset.id;
+    li.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", draggingId); } catch (_) { }
+  });
+  li.addEventListener("dragend", () => {
+    draggingId = null;
+    playlistList.querySelectorAll(".playlist-item").forEach(el => el.classList.remove("dragging", "drop-before", "drop-after"));
+  });
+  li.addEventListener("dragover", (e) => {
+    if (!draggingId || draggingId === li.dataset.id) return;
+    e.preventDefault();
+    const r = li.getBoundingClientRect();
+    const before = e.clientY < r.top + r.height / 2;
+    li.classList.toggle("drop-before", before);
+    li.classList.toggle("drop-after", !before);
+  });
+  li.addEventListener("dragleave", () => li.classList.remove("drop-before", "drop-after"));
+  li.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const targetId = li.dataset.id;
+    const before = li.classList.contains("drop-before");
+    li.classList.remove("drop-before", "drop-after");
+    if (!draggingId || draggingId === targetId) return;
+    const moving = playlist.find(p => p.id === draggingId);
+    playlist = playlist.filter(p => p.id !== draggingId);
+    const at = playlist.findIndex(p => p.id === targetId);
+    playlist.splice(before ? at : at + 1, 0, moving);
+    savePlaylist();
+    renderPlaylist();
+  });
+}
+
+// ----- Excel 匯出／匯入（SheetJS，按下按鈕時才從官方 CDN 載入）-----
+const XLSX_SCRIPT_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+const EXCEL_COLUMNS = ["歌名", "歌手", "YouTube 影片", "偏移(ms)", "字幕樣式", "Mojim ID", "LRC 歌詞"];
+const EXCEL_CELL_LIMIT = 32767;   // Excel 單一儲存格的字數上限
+let xlsxLoading = null;
+
+function loadXlsxLibrary() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxLoading) {
+    xlsxLoading = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = XLSX_SCRIPT_URL;
+      s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error("Excel 元件載入不完整")));
+      s.onerror = () => { xlsxLoading = null; reject(new Error("無法載入 Excel 元件，請確認網路連線")); };
+      document.head.appendChild(s);
+    });
+  }
+  return xlsxLoading;
+}
+
+async function exportPlaylistExcel() {
+  if (!playlist.length) {
+    statusEl.textContent = "歌單是空的，沒有可匯出的曲目。";
+    return;
+  }
+  let XLSX;
+  try { XLSX = await loadXlsxLibrary(); } catch (err) { statusEl.textContent = err.message; return; }
+  let truncated = 0;
+  const rows = playlist.map(p => {
+    let lrc = p.lrc || "";
+    if (lrc.length > EXCEL_CELL_LIMIT) { lrc = lrc.slice(0, EXCEL_CELL_LIMIT); truncated++; }
+    return {
+      "歌名": p.title,
+      "歌手": p.artist || "",
+      "YouTube 影片": p.videoId ? `https://youtu.be/${p.videoId}` : "",
+      "偏移(ms)": Number(p.offset) || 0,
+      "字幕樣式": STYLE_LABELS[normalizeStyle(p.style)],
+      "Mojim ID": p.mojimId || "",
+      "LRC 歌詞": lrc
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows, { header: EXCEL_COLUMNS });
+  ws["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 30 }, { wch: 9 }, { wch: 9 }, { wch: 10 }, { wch: 60 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "歌單");
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  XLSX.writeFile(wb, `歌單-${stamp}.xlsx`);
+  statusEl.textContent = `已匯出 ${playlist.length} 首到 Excel。` +
+    (truncated ? `其中 ${truncated} 首歌詞超過 Excel 儲存格上限，已截斷。` : "");
+}
+
+// 依欄位名稱對應（也接受幾種常見寫法），欄位順序不拘
+function pickCell(row, names) {
+  for (const k of Object.keys(row)) {
+    const key = k.replace(/\s+/g, "").toLowerCase();
+    if (names.some(n => key === n.replace(/\s+/g, "").toLowerCase())) return row[k];
+  }
+  return "";
+}
+
+async function importPlaylistExcel(file) {
+  let XLSX;
+  try { XLSX = await loadXlsxLibrary(); } catch (err) { statusEl.textContent = err.message; return; }
+  let rows;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer());
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+  } catch (_) {
+    statusEl.textContent = "無法讀取這個檔案，請確認是 Excel（.xlsx）或 CSV 檔。";
+    return;
+  }
+  const items = rows.map(row => {
+    const title = String(pickCell(row, ["歌名", "曲名", "title"]) || "").trim();
+    if (!title) return null;
+    const video = String(pickCell(row, ["YouTube 影片", "影片", "YouTube", "video", "videoId"]) || "").trim();
+    return {
+      id: newPlaylistId(),
+      title,
+      artist: String(pickCell(row, ["歌手", "artist"]) || "").trim(),
+      videoId: video ? (extractVideoId(video) || "") : "",
+      offset: parseInt(pickCell(row, ["偏移(ms)", "偏移", "offset"]), 10) || 0,
+      style: normalizeStyle(pickCell(row, ["字幕樣式", "樣式", "style"])),
+      mojimId: String(pickCell(row, ["Mojim ID", "Mojim", "mojimId"]) || "").trim(),
+      lrc: String(pickCell(row, ["LRC 歌詞", "LRC", "歌詞", "lrc"]) || "").replace(/\r\n?/g, "\n").trim()
+    };
+  }).filter(Boolean);
+  if (!items.length) {
+    statusEl.textContent = "檔案裡沒有可匯入的曲目（第一列需要有「歌名」欄位）。";
+    return;
+  }
+  const replace = !playlist.length ||
+    window.confirm(`讀到 ${items.length} 首。\n要取代目前的歌單嗎？\n\n確定：取代目前歌單\n取消：加到目前歌單後面`);
+  playlist = replace ? items : playlist.concat(items);
+  if (replace) activePlaylistId = null;
+  savePlaylist();
+  renderPlaylist();
+  statusEl.textContent = `已${replace ? "匯入" : "加入"} ${items.length} 首到歌單。`;
+}
+
+document.getElementById("playlistAddBtn").addEventListener("click", addCurrentToPlaylist);
+document.getElementById("playlistExportBtn").addEventListener("click", exportPlaylistExcel);
+const playlistImportInput = document.getElementById("playlistImportInput");
+playlistImportInput.addEventListener("change", () => {
+  const file = playlistImportInput.files?.[0];
+  playlistImportInput.value = "";   // 清空，讓同一個檔案可以再匯入一次
+  if (file) importPlaylistExcel(file);
+});
+
+if (!IS_OBS_VIEW) {
+  loadPlaylist();
+  renderPlaylist();
+}
 
 // ===== OBS WebSocket（obs-websocket 5.x，OBS 28 以上內建）=====
 // 控制端連到 OBS WebSocket，透過 obs-browser 的 emit_event 把字幕事件送進所有瀏覽器來源。
