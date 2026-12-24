@@ -28,7 +28,33 @@ syncStyleButtons();
 const timerBar = document.getElementById("timerBar");
 const timerText = document.getElementById("timerText");
 const timerSeek = document.getElementById("timerSeek");
-const TIMER_MAX_MS = Number(timerSeek.max);
+// 計時器滑桿長度：依影片長度或 LRC 最後一行時間自動調整；兩者都沒有時用預設 10 分鐘
+const TIMER_DEFAULT_MAX_MS = 10 * 60 * 1000;
+const TIMER_TAIL_MS = 5000;   // LRC 最後一行之後多留 5 秒，讓最後一句播得完
+let timerMaxMs = TIMER_DEFAULT_MAX_MS;
+
+function getVideoDurationMs() {
+  if (!currentVideoId || !ytReady || !player || typeof player.getDuration !== "function") return 0;
+  const sec = Number(player.getDuration());   // 影片資訊載入前會是 0
+  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : 0;
+}
+
+function computeTimerMax() {
+  const videoMs = getVideoDurationMs();
+  const lastLineMs = lyrics.length ? lyrics[lyrics.length - 1].timeMs + TIMER_TAIL_MS : 0;
+  // 兩者都有時取較長的，確保每一句歌詞都拉得到
+  const ms = Math.max(videoMs, lastLineMs);
+  return ms > 0 ? Math.ceil(ms / 1000) * 1000 : TIMER_DEFAULT_MAX_MS;
+}
+
+function updateTimerMax() {
+  const next = computeTimerMax();
+  if (next === timerMaxMs) return;
+  timerMaxMs = next;
+  timerSeek.max = String(next);
+  if (elapsedMs > next) elapsedMs = next;
+  if (!seeking) timerSeek.value = elapsedMs;
+}
 let seeking = false;
 
 function formatTimer(ms) {
@@ -691,9 +717,28 @@ styleButtons.forEach(btn => {
   });
 });
 
-document.getElementById("timerToggleBtn").addEventListener("click", () => {
+// 開始／暫停按鈕依目前狀態顯示：停止時「▶ 開始計時」（藍），計時中「❚❚ 暫停計時」（灰）
+const timerToggleBtn = document.getElementById("timerToggleBtn");
+let timerBtnState = null;
+
+function syncTimerButton() {
+  if (timerBtnState === timerRunning) return;
+  timerBtnState = timerRunning;
+  timerToggleBtn.textContent = timerRunning ? "❚❚ 暫停計時" : "▶ 開始計時";
+  timerToggleBtn.classList.toggle("secondary", timerRunning);
+  timerToggleBtn.setAttribute("aria-pressed", String(timerRunning));
+}
+
+timerToggleBtn.addEventListener("click", () => {
+  // 已經停在結尾時按「開始」：從頭重新計時，不然會一按就立刻停止
+  if (!timerRunning && elapsedMs >= timerMaxMs) {
+    elapsedMs = 0;
+    timerSeek.value = 0;
+    lastActiveIdx = -2;
+  }
   timerRunning = !timerRunning;
   lastPerf = performance.now();
+  syncTimerButton();
 });
 
 document.getElementById("timerResetBtn").addEventListener("click", () => {
@@ -1270,7 +1315,8 @@ setInterval(() => {
   if (!IS_OBS_VIEW && obsClient.connected) sendOverlayState();
 }, 2000);
 
-// 上次是連線狀態就自動重連
+// 開啟頁面時自動連線 OBS：條件是上次按過「連線 OBS」且沒有按「中斷連線」。
+// 若上次因密碼錯誤等原因連線失敗，則不自動連線，需手動再按一次。
 try {
   if (!IS_OBS_VIEW && JSON.parse(localStorage.getItem(OBS_STORAGE) || "{}").autoConnect) obsClient.connect();
 } catch (_) { }
@@ -1278,16 +1324,18 @@ try {
 if (!IS_OBS_VIEW) setInterval(() => {
   const nowPerf = performance.now();
   let currentMs = null;
+  syncTimerButton();   // 到結尾自動停止、載入影片切到 YouTube 模式時，按鈕文字也跟著更新
 
   if (modeSelect.value === "timer") {
     if (timerRunning && !seeking) elapsedMs += nowPerf - lastPerf;
     lastPerf = nowPerf;
-    if (elapsedMs >= TIMER_MAX_MS) {
-      elapsedMs = TIMER_MAX_MS;
+    updateTimerMax();   // 歌詞、偏移或影片長度變動時自動更新滑桿長度
+    if (elapsedMs >= timerMaxMs) {
+      elapsedMs = timerMaxMs;
       timerRunning = false;
     }
     if (!seeking) timerSeek.value = elapsedMs;
-    timerText.textContent = `${formatTimer(elapsedMs)} / ${formatTimer(TIMER_MAX_MS).slice(0, 5)}`;
+    timerText.textContent = `${formatTimer(elapsedMs)} / ${formatTimer(timerMaxMs).slice(0, -2)}`;
     currentMs = elapsedMs;
   } else if (ytReady && player && typeof player.getCurrentTime === "function") {
     currentMs = player.getCurrentTime() * 1000;
