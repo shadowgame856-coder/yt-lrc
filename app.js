@@ -44,7 +44,8 @@ const nextLineEl = document.getElementById("nextLine");
 const placeholderHint = document.getElementById("placeholderHint");
 const lyricOverlay = document.getElementById("lyricOverlay");
 const playerWrap = document.getElementById("playerWrap");
-const offsetInput = document.getElementById("offsetInput");
+const offsetText = document.getElementById("offsetText");
+let offsetMs = 0;   // 字幕偏移（毫秒）：正數讓字幕晚出現，負數讓字幕早出現
 const pasteLrcInput = document.getElementById("pasteLrcInput");
 
 const layoutPresets = [
@@ -198,33 +199,102 @@ const searchResultsEl = document.getElementById("searchResults");
 const videoResultsEl = document.getElementById("videoResults");
 const resultsGrid = document.getElementById("resultsGrid");
 
+// ===== 設定 Drawer =====
+const settingsDrawer = document.getElementById("settingsDrawer");
+const drawerBackdrop = document.getElementById("drawerBackdrop");
+const openSettingsBtn = document.getElementById("openSettingsBtn");
+
+function isDrawerOpen() {
+  return settingsDrawer.classList.contains("open");
+}
+
+function setDrawer(open) {
+  settingsDrawer.classList.toggle("open", open);
+  drawerBackdrop.classList.toggle("open", open);
+  settingsDrawer.setAttribute("aria-hidden", String(!open));
+  if (open) {
+    setTimeout(() => ytApiKeyInput.focus(), 60);
+  } else if (settingsDrawer.contains(document.activeElement)) {
+    openSettingsBtn.focus();   // 關閉後把焦點還給「設定」按鈕
+  }
+}
+
+openSettingsBtn.addEventListener("click", () => setDrawer(true));
+document.getElementById("closeSettingsBtn").addEventListener("click", () => setDrawer(false));
+drawerBackdrop.addEventListener("click", () => setDrawer(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && isDrawerOpen()) setDrawer(false);
+});
+
+// 顯示／隱藏切換（YouTube 金鑰、OBS 密碼共用）
+function bindRevealToggle(input, btn) {
+  btn.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    btn.textContent = show ? "隱藏" : "顯示";
+    btn.setAttribute("aria-pressed", String(show));
+  });
+}
+
+// 讀寫瀏覽器儲存空間（無痕模式等無法使用時不報錯）
+const store = {
+  get(area, k) { try { return window[area].getItem(k); } catch (_) { return null; } },
+  set(area, k, v) { try { window[area].setItem(k, v); } catch (_) { } },
+  remove(area, k) { try { window[area].removeItem(k); } catch (_) { } }
+};
+
+// ----- YouTube API 金鑰：長期保存（localStorage）或僅限本次工作階段（sessionStorage）-----
 const YT_KEY_STORAGE = "ytDataApiKey";
+const YT_SESSION_PREF = "ytKeySessionOnly";
 const ytApiKeyInput = document.getElementById("ytApiKeyInput");
-const toggleKeyBtn = document.getElementById("toggleKeyBtn");
+const ytKeySessionOnly = document.getElementById("ytKeySessionOnly");
+const ytKeyStorageNote = document.getElementById("ytKeyStorageNote");
 
 function getYtApiKey() {
   return ytApiKeyInput.value.trim();
 }
 
-try { ytApiKeyInput.value = localStorage.getItem(YT_KEY_STORAGE) || ""; } catch (_) { }
+function updateYtKeyNote() {
+  ytKeyStorageNote.className = "storage-note";
+  if (!getYtApiKey()) {
+    ytKeyStorageNote.textContent = "尚未設定金鑰";
+  } else if (ytKeySessionOnly.checked) {
+    ytKeyStorageNote.classList.add("session");
+    ytKeyStorageNote.textContent = "金鑰只存在這個分頁，關閉後自動清除";
+  } else {
+    ytKeyStorageNote.classList.add("saved");
+    ytKeyStorageNote.textContent = "金鑰已保存在這個瀏覽器，下次開啟會自動帶入";
+  }
+}
 
-ytApiKeyInput.addEventListener("input", () => {
-  try {
-    const key = getYtApiKey();
-    if (key) localStorage.setItem(YT_KEY_STORAGE, key);
-    else localStorage.removeItem(YT_KEY_STORAGE);
-  } catch (_) { }
+// 依目前選項寫到對的地方，另一邊一律刪除，避免兩邊都留著金鑰
+function saveYtKey() {
+  const key = getYtApiKey();
+  store.remove("localStorage", YT_KEY_STORAGE);
+  store.remove("sessionStorage", YT_KEY_STORAGE);
+  if (key) store.set(ytKeySessionOnly.checked ? "sessionStorage" : "localStorage", YT_KEY_STORAGE, key);
+  updateYtKeyNote();
+}
+
+ytKeySessionOnly.checked = store.get("localStorage", YT_SESSION_PREF) === "1";
+ytApiKeyInput.value = store.get(ytKeySessionOnly.checked ? "sessionStorage" : "localStorage", YT_KEY_STORAGE) || "";
+updateYtKeyNote();
+
+ytApiKeyInput.addEventListener("input", saveYtKey);
+ytKeySessionOnly.addEventListener("change", () => {
+  store.set("localStorage", YT_SESSION_PREF, ytKeySessionOnly.checked ? "1" : "0");
+  saveYtKey();
+  statusEl.textContent = ytKeySessionOnly.checked
+    ? "YouTube API 金鑰改為僅限本次工作階段。"
+    : "YouTube API 金鑰改為長期保存在這個瀏覽器。";
 });
 
-toggleKeyBtn.addEventListener("click", () => {
-  const show = ytApiKeyInput.type === "password";
-  ytApiKeyInput.type = show ? "text" : "password";
-  toggleKeyBtn.textContent = show ? "隱藏" : "顯示";
-});
+bindRevealToggle(ytApiKeyInput, document.getElementById("toggleKeyBtn"));
 
 document.getElementById("clearKeyBtn").addEventListener("click", () => {
   ytApiKeyInput.value = "";
-  try { localStorage.removeItem(YT_KEY_STORAGE); } catch (_) { }
+  saveYtKey();
+  ytApiKeyInput.focus();
   statusEl.textContent = "已清除 YouTube API 金鑰。";
 });
 
@@ -385,7 +455,7 @@ function applyLrcText(text, sourceLabel) {
     statusEl.textContent = `「${sourceLabel}」的歌詞裡沒有可用的時間軸。`;
     return false;
   }
-  statusEl.textContent = `已載入「${sourceLabel}」共 ${lineCount} 行時間軸歌詞（偏移 ${parseInt(offsetInput.value, 10) || 0} ms）。`;
+  statusEl.textContent = `已載入「${sourceLabel}」共 ${lineCount} 行時間軸歌詞（偏移 ${formatOffset(offsetMs)}）。`;
   return true;
 }
 
@@ -424,7 +494,7 @@ function decodeHtmlEntities(str) {
 
 async function fetchYouTubeVideos(q, signal) {
   const apiKey = getYtApiKey();
-  if (!apiKey) throw new Error("請先在上方輸入 YouTube API 金鑰");
+  if (!apiKey) throw new Error("請先在「設定」輸入 YouTube API 金鑰");
   const params = new URLSearchParams({
     part: "snippet",
     type: "video",
@@ -542,7 +612,7 @@ async function searchSongs() {
 
 async function matchVideoForSong(song) {
   if (!getYtApiKey()) {
-    renderVideoResults([], "請先在上方輸入 YouTube API 金鑰，才能搜尋影片。");
+    renderVideoResults([], "請先在「設定」輸入 YouTube API 金鑰，才能搜尋影片。");
     return;
   }
   if (videoAbort) videoAbort.abort();
@@ -698,10 +768,10 @@ function parseLRC(text, offsetMs = 0) {
 
 function rebuildLyrics() {
   if (!rawLrcText) return;
-  const offset = parseInt(offsetInput.value, 10) || 0;
+  const offset = offsetMs;
   lyrics = parseLRC(rawLrcText, offset);
   lastActiveIdx = -2;
-  statusEl.textContent = `已載入 ${lyrics.length} 行歌詞（偏移 ${offset} ms）。`;
+  statusEl.textContent = `已載入 ${lyrics.length} 行歌詞（偏移 ${formatOffset(offset)}）。`;
 }
 
 document.getElementById("lrcFileInput").addEventListener("change", (e) => {
@@ -749,7 +819,21 @@ document.getElementById("clearPasteBtn").addEventListener("click", () => {
   pasteLrcInput.value = "";
 });
 
-offsetInput.addEventListener("change", rebuildLyrics);
+function formatOffset(ms) {
+  return `${ms > 0 ? "+" : ""}${ms} ms`;
+}
+
+document.querySelectorAll(".offset-buttons button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const val = btn.dataset.offset;
+    offsetMs = val === "reset" ? 0 : offsetMs + Number(val);
+    offsetText.textContent = formatOffset(offsetMs);
+    rebuildLyrics();
+    statusEl.textContent = rawLrcText
+      ? `偏移已調整為 ${formatOffset(offsetMs)}。`
+      : `偏移已設定為 ${formatOffset(offsetMs)}，載入歌詞後套用。`;
+  });
+});
 
 function clearLyricBlocks() {
   charTimers.forEach(id => clearTimeout(id));
@@ -934,8 +1018,9 @@ function toggleHud() {
 }
 
 document.getElementById("toggleHudBtn").addEventListener("click", toggleHud);
+document.getElementById("exitHudBtn").addEventListener("click", toggleHud);
 window.addEventListener("keydown", (e) => {
-  if (IS_OBS_VIEW) return;
+  if (IS_OBS_VIEW || isDrawerOpen()) return;
   const tagName = (e.target?.tagName || "").toLowerCase();
   if (tagName === "input" || tagName === "textarea" || tagName === "select" || e.isComposing) return;
   if (e.key.toLowerCase() === "h") toggleHud();
@@ -1073,6 +1158,7 @@ const obsUrlInput = document.getElementById("obsUrlInput");
 const obsPasswordInput = document.getElementById("obsPasswordInput");
 const obsConnectBtn = document.getElementById("obsConnectBtn");
 const obsStatusEl = document.getElementById("obsStatus");
+const obsStatusMini = document.getElementById("obsStatusMini");
 const OBS_STORAGE = "obsWsConfig";
 let overlayState = { type: "clear" };   // 目前要顯示在 OBS 的狀態
 let relayFailed = false;                // OBS 轉送失敗中（例如沒有瀏覽器來源外掛）
@@ -1100,9 +1186,21 @@ const OBS_STATUS_TEXT = {
   disconnected: "未連線"
 };
 
+const OBS_MINI_TEXT = {
+  connecting: "OBS 連線中",
+  connected: "OBS 已連線",
+  retrying: "OBS 重新連線中",
+  disconnected: "OBS 未連線",
+  error: "OBS 連線錯誤"
+};
+
+// Drawer 內顯示完整訊息；控制面板頂端只顯示簡短狀態
 function setObsStatus(state, text) {
   obsStatusEl.className = `obs-status ${state}`;
   obsStatusEl.textContent = text;
+  obsStatusMini.className = `obs-status ${state}`;
+  obsStatusMini.textContent = OBS_MINI_TEXT[state] || text;
+  obsStatusMini.title = text;
 }
 
 const obsClient = createObsClient({
@@ -1126,6 +1224,27 @@ const obsClient = createObsClient({
     setObsStatus("connected", OBS_STATUS_TEXT.connected);
   }
 });
+
+bindRevealToggle(obsPasswordInput, document.getElementById("obsPwToggleBtn"));
+
+// 複製 OBS 瀏覽器來源網址
+const obsSourceUrl = document.getElementById("obsSourceUrl");
+const copyObsUrlBtn = document.getElementById("copyObsUrlBtn");
+obsSourceUrl.addEventListener("focus", () => obsSourceUrl.select());
+copyObsUrlBtn.addEventListener("click", async () => {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(obsSourceUrl.value);
+    ok = true;
+  } catch (_) {
+    obsSourceUrl.select();
+    try { ok = document.execCommand("copy"); } catch (_) { }
+  }
+  copyObsUrlBtn.textContent = ok ? "已複製" : "請手動複製";
+  setTimeout(() => { copyObsUrlBtn.textContent = "複製"; }, 1500);
+});
+obsUrlInput.addEventListener("change", () => saveObsConfig(obsClient.wanted));
+obsPasswordInput.addEventListener("change", () => saveObsConfig(obsClient.wanted));
 
 obsConnectBtn.addEventListener("click", () => {
   if (obsClient.wanted) {

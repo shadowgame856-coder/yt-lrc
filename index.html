@@ -16,20 +16,11 @@
 <body>
 
   <div class="controls">
-    <div class="section">
-      <div class="section-title">設定</div>
-      <div class="row">
-        <label for="ytApiKeyInput" class="field-label">YouTube API 金鑰</label>
-        <input id="ytApiKeyInput" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="貼上 YouTube Data API v3 金鑰（只存在這個瀏覽器）">
-        <button id="toggleKeyBtn" type="button" class="secondary">顯示</button>
-        <button id="clearKeyBtn" type="button" class="secondary">清除</button>
-      </div>
-      <div class="row">
-        <label for="obsUrlInput" class="field-label">OBS WebSocket</label>
-        <input id="obsUrlInput" class="grow" type="text" spellcheck="false" value="ws://127.0.0.1:4455" aria-label="OBS WebSocket 位址">
-        <input id="obsPasswordInput" class="grow" type="password" autocomplete="off" placeholder="OBS WebSocket 密碼" aria-label="OBS WebSocket 密碼">
-        <button id="obsConnectBtn" type="button">連線 OBS</button>
-        <span id="obsStatus" class="obs-status">未連線</span>
+    <div class="panel-top">
+      <span id="obsStatusMini" class="obs-status" role="status" title="OBS WebSocket 連線狀態">OBS 未連線</span>
+      <div class="panel-top-actions">
+        <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
+        <button id="openSettingsBtn" type="button" aria-haspopup="dialog" aria-controls="settingsDrawer">設定</button>
       </div>
     </div>
 
@@ -75,10 +66,22 @@
         <input id="timerSeek" class="grow" type="range" min="0" max="600000" step="100" value="0" aria-label="計時器進度">
         <span id="timerText" class="timer-text">00:00.0 / 10:00</span>
       </div>
-      <div class="row">
-        <label for="offsetInput" class="field-label">偏移 (ms)</label>
-        <input id="offsetInput" type="number" value="0" step="100">
-        <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">偏移 (ms)</div>
+      <div class="offset-readout">
+        <span>目前偏移量</span>
+        <span id="offsetText" class="offset-value" aria-live="polite">0 ms</span>
+      </div>
+      <div class="offset-buttons" role="group" aria-label="調整字幕偏移">
+        <button type="button" data-offset="-1000">-1000</button>
+        <button type="button" data-offset="-500">-500</button>
+        <button type="button" data-offset="-100">-100</button>
+        <button type="button" data-offset="reset">重設</button>
+        <button type="button" data-offset="100">+100</button>
+        <button type="button" data-offset="500">+500</button>
+        <button type="button" data-offset="1000">+1000</button>
       </div>
     </div>
 
@@ -95,6 +98,81 @@
 
     <div id="statusText" class="status">尚未載入歌詞；請在上方搜尋歌曲並點選結果，或選取本機 .lrc。</div>
   </div>
+
+  <!-- 純字幕檢視時才出現：退出純字幕 -->
+  <button id="exitHudBtn" type="button" class="exit-hud-btn" title="退出純字幕檢視（也可按 H）">退出純字幕 (H)</button>
+
+  <!-- 設定 Drawer：YouTube API 金鑰與 OBS WebSocket -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="settingsDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle"
+    aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="drawerTitle">設定</h2>
+      <button id="closeSettingsBtn" type="button" class="secondary" aria-label="關閉設定">關閉</button>
+    </div>
+
+    <section class="drawer-card">
+      <div class="section-title">YouTube Data API KEY</div>
+      <div class="row">
+        <input id="ytApiKeyInput" class="grow" type="password" autocomplete="off" spellcheck="false"
+          placeholder="貼上 YouTube Data API v3 金鑰" aria-label="YouTube API 金鑰">
+        <button id="toggleKeyBtn" type="button" class="secondary" aria-pressed="false">顯示</button>
+        <button id="clearKeyBtn" type="button" class="danger">清除</button>
+      </div>
+      <label class="check-row">
+        <input id="ytKeySessionOnly" type="checkbox">
+        <span>僅限本次工作階段
+          <small>只存在這個分頁，關閉分頁或瀏覽器就自動清除。</small>
+        </span>
+      </label>
+      <div id="ytKeyStorageNote" class="storage-note">尚未設定金鑰</div>
+      <div class="warning-box" role="note">
+        <strong>⚠ 風險提醒</strong>
+        <ul>
+          <li>金鑰只存在你的瀏覽器，不會上傳到本站。</li>
+          <li>網頁上使用的金鑰無法完全保密，能使用這台電腦、這個瀏覽器的人或擴充功能都可能讀到。</li>
+          <li>在公用或共用電腦上，請勾選「僅限本次工作階段」，用完按「清除」。</li>
+          <li>請在 Google Cloud Console 為金鑰設定限制：「應用程式限制」選網站並只填本站網域（https://shadowgame856-coder.github.io/*），「API 限制」只選YouTube Data API v3。</li>
+          <li>懷疑金鑰外洩時，請到 Google Cloud Console 刪除或重新產生金鑰。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="drawer-card">
+      <div class="section-title">OBS WebSocket</div>
+      <label for="obsUrlInput" class="field-label">伺服器位址</label>
+      <input id="obsUrlInput" type="text" spellcheck="false" value="ws://127.0.0.1:4455">
+      <label for="obsPasswordInput" class="field-label">連線密碼</label>
+      <div class="row">
+        <input id="obsPasswordInput" class="grow" type="password" autocomplete="off" placeholder="OBS「顯示連線資訊」中的伺服器密碼">
+        <button id="obsPwToggleBtn" type="button" class="secondary" aria-pressed="false">顯示</button>
+      </div>
+      <div class="row" style="justify-content: space-between;">
+        <span id="obsStatus" class="obs-status" role="status">未連線</span>
+        <button id="obsConnectBtn" type="button">連線 OBS</button>
+      </div>
+      <div class="hint">
+        OBS：工具 → WebSocket 伺服器設定 → 勾選「啟用 WebSocket 伺服器」，按「顯示連線資訊」複製密碼。<br>
+        控制端和 OBS 在同一台電腦時，位址維持 ws://127.0.0.1:4455 即可。
+      </div>
+    </section>
+
+    <section class="drawer-card">
+      <div class="section-title">OBS 設定說明</div>
+      <div class="row">
+        <input id="obsSourceUrl" class="grow url-field" type="text" readonly
+          value="https://shadowgame856-coder.github.io/yt-lrc/index.html?view=obs" aria-label="OBS 瀏覽器來源網址">
+        <button id="copyObsUrlBtn" type="button" class="secondary">複製</button>
+      </div>
+      <ol class="setup-steps">
+        <li>OBS 新增「瀏覽器」來源。</li>
+        <li>網址貼上上方網址。</li>
+        <li>寬度 1920、高度 1080。</li>
+        <li>回到這裡按「連線 OBS」，字幕就會同步到 OBS。</li>
+      </ol>
+      <div class="hint">YouTube 影片在這個瀏覽器播放，直播要聽到聲音，請在 OBS 用「應用程式音訊擷取」抓這個瀏覽器。</div>
+    </section>
+  </aside>
 
   <div class="stage">
     <div id="playerWrap" class="player-wrap">

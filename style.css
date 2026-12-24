@@ -37,7 +37,9 @@ html.obs-view body {
 
 html.obs-view .controls,
 html.obs-view .player-wrap,
-html.obs-view .placeholder-hint {
+html.obs-view .placeholder-hint,
+html.obs-view .drawer,
+html.obs-view .drawer-backdrop {
   display: none !important;
 }
 
@@ -196,6 +198,285 @@ html.obs-view .lyric-overlay {
   gap: 8px;
 }
 
+/* 控制面板頂端：OBS 狀態與「設定」按鈕 */
+.panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.panel-top-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 偏移量：目前數值＋一排調整按鈕 */
+.offset-readout {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;   /* 原本是 space-between：數值改成緊接在文字後面 */
+  gap: 10px;
+  color: #e5e7eb;
+}
+
+.offset-value {
+  font-family: Consolas, Monaco, monospace;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.offset-buttons {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.controls .offset-buttons button {
+  justify-content: center;
+  padding: 0 4px;
+  border: 1px solid #2d3342;
+  background: #111318;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12.5px;
+}
+
+.controls .offset-buttons button:hover {
+  border-color: #3b82f6;
+  background: #1e293b;
+}
+
+/* 純字幕檢視（H）右上角的返回按鈕：平常半透明，滑鼠移上去才清楚 */
+.exit-hud-btn {
+  display: none;
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 60;
+  height: 36px;
+  padding: 0 14px;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(17, 19, 24, 0.7);
+  color: #fff;
+  font: 600 14px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.exit-hud-btn:hover,
+.exit-hud-btn:focus-visible {
+  opacity: 1;
+  background: #3b82f6;
+  border-color: #3b82f6;
+  outline: none;
+}
+
+body.hud-hidden .exit-hud-btn {
+  display: inline-flex;
+}
+
+html.obs-view .exit-hud-btn {
+  display: none !important;
+}
+
+/* ===== 設定 Drawer ===== */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  width: min(440px, 92vw);
+  height: 100vh;
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #1f232d;
+  border-right: 1px solid #2d3342;
+  box-shadow: 8px 0 32px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 0.22s ease, visibility 0s linear 0.22s;
+}
+
+.drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 0.22s ease, visibility 0s;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #2d3342;
+}
+
+.drawer-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.drawer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #2d3342;
+  border-radius: 8px;
+  background: #191d26;
+}
+
+/* Drawer 內的欄位與按鈕沿用控制面板的樣式 */
+.drawer input[type="text"],
+.drawer input[type="password"] {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid #374151;
+  background: #111318;
+  color: #fff;
+  font: inherit;
+  outline: none;
+}
+
+.drawer input:focus {
+  border-color: #3b82f6;
+}
+
+.drawer .grow {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.drawer button {
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 6px;
+  background: #3b82f6;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.drawer button:hover { background: #2563eb; }
+.drawer button.secondary { background: #374151; }
+.drawer button.secondary:hover { background: #4b5563; }
+
+/* 危險操作（例如清除金鑰）：紅色外框按鈕 */
+.drawer button.danger {
+  border: 1px solid #f05c6e;
+  background: transparent;
+  color: #f05c6e;
+}
+
+.drawer button.danger:hover {
+  background: rgba(240, 92, 110, 0.12);
+}
+
+.drawer button.danger:focus-visible {
+  outline: 2px solid rgba(240, 92, 110, 0.5);
+  outline-offset: 2px;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #e5e7eb;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.check-row input {
+  margin: 4px 0 0;
+  accent-color: #3b82f6;
+}
+
+.check-row small {
+  display: block;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.storage-note {
+  font-size: 12.5px;
+  color: #9ca3af;
+}
+
+.storage-note.saved { color: #93c5fd; }
+.storage-note.session { color: #fcd34d; }
+
+/* OBS 設定說明 */
+.drawer input.url-field {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.setup-steps {
+  margin: 0;
+  padding-left: 20px;
+  color: #e5e7eb;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* YouTube API 警語 */
+.warning-box {
+  padding: 10px 12px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 6px;
+  background: rgba(251, 191, 36, 0.08);
+  color: #f5e6c4;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.warning-box strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #fcd34d;
+}
+
+.warning-box ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.warning-box li + li { margin-top: 3px; }
+
+.hint {
+  color: #9ca3af;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
 /* OBS 連線狀態 */
 .obs-status {
   display: inline-flex;
@@ -313,9 +594,40 @@ html.obs-view .lyric-overlay {
   display: none;
 }
 
-@media (max-width: 720px) {
+/* 搜尋結果依「控制面板實際寬度」排列：夠寬（≥ 420px）左歌詞、右影片；太窄才上下排 */
+.controls {
+  container-type: inline-size;
+}
+
+@container (max-width: 419px) {
   .results-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* 兩欄但面板不寬時（例如左右排列的 480px 面板）：歌手名稱不被擠掉、影片縮圖縮小讓標題多一點空間 */
+.search-results .song-title {
+  min-width: 0;
+}
+
+.search-results .song-meta {
+  flex-shrink: 0;
+  max-width: 45%;
+}
+
+@container (min-width: 420px) and (max-width: 640px) {
+  .search-results li {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .video-results img {
+    width: 64px;
+    height: 36px;
+  }
+
+  .video-info .song-title {
+    font-size: 12.5px;
   }
 }
 
@@ -406,6 +718,56 @@ html.obs-view .lyric-overlay {
   background: #0b0d12;
   overflow: hidden;
   font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+}
+
+/* ===== 左右排列：左邊控制面板、右邊播放器＋字幕預覽，整頁固定一個畫面高 =====
+   只套用在一般控制端；OBS 純字幕模式（?view=obs）與純字幕檢視（H）不受影響。
+   畫面寬度小於 900px（例如手機）時維持上下排列。 */
+@media (min-width: 900px) {
+  html:not(.obs-view) body:not(.hud-hidden) {
+    height: 100vh;
+    overflow: hidden;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 720px minmax(0, 1fr);   /* 控制面板寬度 */
+    gap: 16px;
+  }
+
+  /* 左：控制面板，內容太多時在面板內捲動 */
+  html:not(.obs-view) body:not(.hud-hidden) .controls {
+    margin: 0;
+    max-width: none;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  html:not(.obs-view) body:not(.hud-hidden) .controls > * {
+    flex-shrink: 0;
+  }
+
+  /* 面板較窄：輸入框可縮小，按鈕不換行 */
+  html:not(.obs-view) body:not(.hud-hidden) .controls .grow {
+    flex-basis: 100px;
+  }
+
+  /* 右：上方播放器、下方字幕預覽填滿剩餘高度 */
+  html:not(.obs-view) body:not(.hud-hidden) .stage {
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  html:not(.obs-view) body:not(.hud-hidden) .player-wrap {
+    flex: none;
+  }
+
+  html:not(.obs-view) body:not(.hud-hidden) .lyric-overlay {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
 }
 
 .placeholder-hint {
