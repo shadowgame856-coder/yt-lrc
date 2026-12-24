@@ -15,32 +15,35 @@
 
 <body>
 
-  <!-- 歌單：獨立一欄，點曲目自動套用字幕、影片、偏移與樣式 -->
-  <aside id="playlistPanel" class="playlist" aria-label="歌單">
-    <div class="playlist-head">
-      <span class="section-title">歌單</span>
-      <span id="playlistCount" class="playlist-count">0 首</span>
-    </div>
-    <button id="playlistAddBtn" type="button" class="playlist-add" title="把目前載入的歌詞、影片、偏移與樣式存進歌單">＋ 加入目前曲目</button>
-    <ol id="playlistList" class="playlist-list" aria-label="曲目"></ol>
-    <div id="playlistEmpty" class="playlist-empty">
-      還沒有曲目。<br>搜尋並載入一首歌、選好影片與偏移後，按「＋ 加入目前曲目」。
-    </div>
-    <div class="playlist-io">
-      <button id="playlistExportBtn" type="button" class="secondary">匯出 Excel</button>
-      <label class="file-btn">匯入 Excel<input id="playlistImportInput" type="file" accept=".xlsx,.xls,.csv"></label>
-    </div>
-  </aside>
-
-  <div class="controls">
-    <div class="panel-top">
+  <!-- 最左欄：上方 OBS 狀態與「純字幕檢視」「設定」，下方歌單 -->
+  <div class="side-col">
+    <div class="topbar">
       <span id="obsStatusMini" class="obs-status" role="status" title="OBS WebSocket 連線狀態">OBS 未連線</span>
-      <div class="panel-top-actions">
+      <div class="topbar-actions">
         <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
         <button id="openSettingsBtn" type="button" aria-haspopup="dialog" aria-controls="settingsDrawer">設定</button>
       </div>
     </div>
 
+    <!-- 歌單：點曲目自動套用字幕、影片、偏移與樣式 -->
+    <aside id="playlistPanel" class="playlist" aria-label="歌單">
+      <div class="playlist-head">
+        <span class="section-title">歌單</span>
+        <span id="playlistCount" class="playlist-count">0 首</span>
+      </div>
+      <button id="playlistAddBtn" type="button" class="playlist-add" title="把目前載入的歌詞、影片、偏移與樣式存進歌單">＋ 加入目前曲目</button>
+      <ol id="playlistList" class="playlist-list" aria-label="曲目"></ol>
+      <div id="playlistEmpty" class="playlist-empty">
+        還沒有曲目。<br>搜尋並載入一首歌、選好影片與偏移後，按「＋ 加入目前曲目」。
+      </div>
+      <div class="playlist-io">
+        <button id="playlistExportBtn" type="button" class="secondary">匯出 Excel</button>
+        <label class="file-btn">匯入 Excel<input id="playlistImportInput" type="file" accept=".xlsx,.xls,.csv"></label>
+      </div>
+    </aside>
+  </div>
+
+  <div class="controls">
     <div class="section">
       <div class="section-title">搜尋</div>
       <div class="row">

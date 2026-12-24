@@ -11,7 +11,7 @@ body {
 
 body.hud-hidden .controls,
 body.hud-hidden .player-wrap,
-body.hud-hidden .playlist {
+body.hud-hidden .side-col {
   display: none;
 }
 
@@ -37,7 +37,7 @@ html.obs-view body {
 }
 
 html.obs-view .controls,
-html.obs-view .playlist,
+html.obs-view .side-col,
 html.obs-view .player-wrap,
 html.obs-view .placeholder-hint,
 html.obs-view .drawer,
@@ -200,19 +200,47 @@ html.obs-view .lyric-overlay {
   gap: 8px;
 }
 
-/* 控制面板頂端：OBS 狀態與「設定」按鈕 */
-.panel-top {
+/* ===== 最左欄：上方小區塊（OBS 狀態＋純字幕檢視＋設定），下方歌單 ===== */
+.side-col {
+  max-width: 960px;
+  margin: 16px auto 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 0;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.panel-top-actions {
+.topbar {
+  padding: 12px 14px;
+  background: #1f232d;
+  border-radius: 10px;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.topbar-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
   gap: 8px;
 }
+
+.topbar button {
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 6px;
+  background: #3b82f6;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topbar button:hover { background: #2563eb; }
+.topbar button.secondary { background: #374151; }
+.topbar button.secondary:hover { background: #4b5563; }
 
 /* 偏移量：目前數值＋一排調整按鈕 */
 .offset-readout {
@@ -287,8 +315,6 @@ html.obs-view .exit-hud-btn {
 
 /* ===== 歌單 ===== */
 .playlist {
-  max-width: 960px;
-  margin: 16px auto 0;
   padding: 12px 14px;
   background: #1f232d;
   border-radius: 10px;
@@ -933,10 +959,19 @@ html.obs-view .exit-hud-btn {
     gap: 16px;
   }
 
-  /* 最左：歌單，填滿整個高度，曲目太多時在列表內捲動 */
-  html:not(.obs-view) body:not(.hud-hidden) .playlist {
+  /* 最左欄：上方小區塊固定高度，歌單填滿剩下的高度，曲目太多時在列表內捲動 */
+  html:not(.obs-view) body:not(.hud-hidden) .side-col {
     margin: 0;
     max-width: none;
+    min-height: 0;
+  }
+
+  html:not(.obs-view) body:not(.hud-hidden) .topbar {
+    flex: none;
+  }
+
+  html:not(.obs-view) body:not(.hud-hidden) .playlist {
+    flex: 1 1 auto;
     min-height: 0;
   }
 

@@ -668,7 +668,7 @@ async function loadSongLyrics(song) {
   const label = song.artist ? `${song.title} - ${song.artist}` : song.title;
   const meta = { title: song.title, artist: song.artist || "", mojimId: song.id || "" };
   if (song.inlineLrc) {
-    if (applyLrcText(song.inlineLrc, label)) { currentSongMeta = meta; matchVideoForSong(song); }
+    if (applyLrcText(song.inlineLrc, label)) { currentSongMeta = meta; clearActivePlaylist(); matchVideoForSong(song); }
     return;
   }
   if (lyricsAbort) lyricsAbort.abort();
@@ -684,7 +684,7 @@ async function loadSongLyrics(song) {
       statusEl.textContent = `「${label}」沒有時間軸歌詞（可能只有純文字歌詞），請試試其他版本。`;
       return;
     }
-    if (applyLrcText(lrc, label)) { currentSongMeta = meta; matchVideoForSong(song); }
+    if (applyLrcText(lrc, label)) { currentSongMeta = meta; clearActivePlaylist(); matchVideoForSong(song); }
   } catch (err) {
     if (err.name === "AbortError") return;
     statusEl.textContent = `取回歌詞失敗：${err.message}`;
@@ -829,6 +829,7 @@ document.getElementById("lrcFileInput").addEventListener("change", (e) => {
     rawLrcText = String(ev.target?.result || "");
     pasteLrcInput.value = rawLrcText;
     currentSongMeta = { title: file.name.replace(/\.[^.]+$/, ""), artist: "", mojimId: "" };
+    clearActivePlaylist();
     rebuildLyrics();
   };
   reader.readAsText(file, "UTF-8");
@@ -868,9 +869,9 @@ function applyPastedLrc() {
   rawLrcText = cleanedText;
   rebuildLyrics();
   // 貼上的是另一首歌：忘掉原本記住的歌名與 Mojim ID，加入歌單時才會詢問歌名、不會覆蓋上一首
-  if (!sameSong && currentSongMeta) {
+  if (!sameSong) {
     currentSongMeta = null;
-    if (activePlaylistId) { activePlaylistId = null; renderPlaylist(); }
+    clearActivePlaylist();
   }
   statusEl.textContent = `已自動整理並套用 ${lyrics.length} 行歌詞。`;
   return true;
@@ -1113,6 +1114,13 @@ const playlistCount = document.getElementById("playlistCount");
 let playlist = [];               // [{ id, title, artist, mojimId, videoId, lrc, offset, style }]
 let activePlaylistId = null;     // 目前播放中的曲目
 let currentSongMeta = null;      // 目前載入的歌名／歌手（搜尋點選或從歌單播放時記下）
+
+// 載入不是從歌單點的歌（搜尋結果、本機 .lrc、貼上另一首）時，拿掉歌單上的 ▶ 標示
+function clearActivePlaylist() {
+  if (!activePlaylistId) return;
+  activePlaylistId = null;
+  renderPlaylist();
+}
 
 function newPlaylistId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
