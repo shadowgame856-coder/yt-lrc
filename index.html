@@ -44,6 +44,9 @@
   </div>
 
   <div class="controls">
+    <!-- 操作回饋：放在最上方，捲動控制面板時也固定在頂端 -->
+    <div id="statusText" class="status" role="status" aria-live="polite">尚未載入歌詞；請在下方搜尋歌曲並點選結果，或選取本機 .lrc。</div>
+
     <div class="section">
       <div class="section-title">搜尋</div>
       <div class="row">
@@ -118,7 +121,11 @@
       </div>
     </div>
 
-    <div id="statusText" class="status">尚未載入歌詞；請在上方搜尋歌曲並點選結果，或選取本機 .lrc。</div>
+    <div class="section lrc-preview-section">
+      <div class="section-title">動態歌詞</div>
+      <div id="lrcPreviewList" class="lrc-preview-list" aria-label="動態歌詞：點一行跳到那一句"></div>
+    </div>
+
   </div>
 
   <!-- 純字幕檢視時才出現：退出純字幕 -->

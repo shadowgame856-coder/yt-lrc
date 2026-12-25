@@ -73,6 +73,7 @@ const playerWrap = document.getElementById("playerWrap");
 const offsetText = document.getElementById("offsetText");
 let offsetMs = 0;   // 字幕偏移（毫秒）：正數讓字幕晚出現，負數讓字幕早出現
 const pasteLrcInput = document.getElementById("pasteLrcInput");
+const lrcPreviewList = document.getElementById("lrcPreviewList");
 
 const layoutPresets = [
     { top: "10%", left: "6%", dir: "vertical", baseSize: 48, stepMs: 160 },
@@ -847,11 +848,69 @@ function parseLRC(text, offsetMs = 0) {
     return result.sort((a, b) => a.timeMs - b.timeMs);
 }
 
+// ===== 動態歌詞：顯示加上偏移後的時間，點一行跳到那一句，播放中的那行會亮起來 =====
+const SEEK_LEAD_MS = 50;   // YouTube 跳轉常會停在早一點點的位置，多跳 0.05 秒避免顯示成上一句
+let lrcPreviewIdx = -1;
+
+function renderLrcPreview() {
+    if (!lrcPreviewList) return;
+    lrcPreviewIdx = -1;
+    const frag = document.createDocumentFragment();
+    lyrics.forEach((item, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "lrc-preview-item";
+        btn.dataset.idx = String(idx);
+        const timeSpan = document.createElement("span");
+        timeSpan.className = "lrc-preview-time";
+        timeSpan.textContent = formatTimer(item.timeMs);   // 已加上偏移，和計時器顯示的時間一致
+        const textSpan = document.createElement("span");
+        textSpan.className = "lrc-preview-text";
+        textSpan.textContent = item.text || "（間奏）";
+        if (!item.text) btn.classList.add("is-gap");
+        btn.append(timeSpan, textSpan);
+        frag.appendChild(btn);
+    });
+    lrcPreviewList.replaceChildren(frag);
+    lrcPreviewList.scrollTop = 0;
+}
+
+// 只捲動清單本身（不用 scrollIntoView，避免整個控制面板跟著跳）
+function highlightLrcPreview(idx) {
+    if (!lrcPreviewList || idx === lrcPreviewIdx) return;
+    lrcPreviewList.querySelector(".lrc-preview-item.is-active")?.classList.remove("is-active");
+    lrcPreviewIdx = idx;
+    const el = idx >= 0 ? lrcPreviewList.children[idx] : null;
+    if (!el) return;
+    el.classList.add("is-active");
+    const target = el.offsetTop - (lrcPreviewList.clientHeight - el.offsetHeight) / 2;
+    lrcPreviewList.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+}
+
+if (lrcPreviewList) lrcPreviewList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".lrc-preview-item");
+    if (!btn) return;
+    const item = lyrics[Number(btn.dataset.idx)];
+    if (!item) return;
+    if (modeSelect.value === "timer") {
+        elapsedMs = Math.min(item.timeMs, timerMaxMs);
+        timerSeek.value = elapsedMs;
+        lastPerf = performance.now();
+    } else if (currentVideoId && ytReady && player && typeof player.seekTo === "function") {
+        player.seekTo((item.timeMs + SEEK_LEAD_MS) / 1000, true);
+    } else {
+        statusEl.textContent = "目前是 YouTube 模式但沒有載入影片，請先載入影片或切回計時器。";
+        return;
+    }
+    lastActiveIdx = -2;   // 下一次更新時立刻重畫字幕
+});
+
 function rebuildLyrics() {
     if (!rawLrcText) return;
     const offset = offsetMs;
     lyrics = parseLRC(rawLrcText, offset);
     lastActiveIdx = -2;
+    renderLrcPreview();
     statusEl.textContent = `已載入 ${lyrics.length} 行歌詞（偏移 ${formatOffset(offset)}）。`;
 }
 
@@ -934,6 +993,7 @@ document.getElementById("clearPasteBtn").addEventListener("click", () => {
     rawLrcText = "";
     lyrics = [];
     lastActiveIdx = -2;
+    renderLrcPreview();
     clearLyricBlocks();
     placeholderHint.classList.remove("hidden");
     currentLineEl.textContent = "等待歌詞與播放進度...";
@@ -1822,6 +1882,7 @@ if (!IS_OBS_VIEW) setInterval(() => {
 
     if (activeIdx === lastActiveIdx) return;
     lastActiveIdx = activeIdx;
+    highlightLrcPreview(activeIdx);
 
     if (activeIdx >= 0 && !lyrics[activeIdx].text) {
         clearLyricBlocks();
