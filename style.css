@@ -496,7 +496,7 @@ html.obs-view .exit-hud-btn {
   display: flex;
   gap: 2px;
   flex-shrink: 0;
-  opacity: 0;
+  opacity: 0.35;
   transition: opacity 0.15s ease;
 }
 
