@@ -9,6 +9,44 @@ body {
   color: #f3f4f6;
 }
 
+/* ===== 卷軸：細、暗色、沒有上下箭頭，配合深色介面 =====
+   scrollbar-width / scrollbar-color：Chrome 121+、Edge、Firefox
+   ::-webkit-scrollbar：較舊的 Chrome / Safari 備援 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3a4252 transparent;
+}
+
+*:hover {
+  scrollbar-color: #556072 transparent;   /* 滑鼠移到可捲動區域時稍微變亮 */
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #3a4252;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #556072;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+
 body.hud-hidden .controls,
 body.hud-hidden .player-wrap,
 body.hud-hidden .side-col {
@@ -167,7 +205,7 @@ html.obs-view .lyric-overlay {
 .controls .file-btn {
   height: 36px;
   padding: 0 14px;
-  border: none;
+  border: 1px solid transparent;   /* 和紅框按鈕一樣有 1px 邊框，大小才會一致 */
   border-radius: 6px;
   background: #3b82f6;
   color: #fff;
@@ -371,7 +409,7 @@ html.obs-view .exit-hud-btn {
 .playlist-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;   /* 右邊留一點空隙給卷軸 */
   max-height: 320px;
   overflow-y: auto;
   display: flex;
@@ -600,7 +638,7 @@ html.obs-view .exit-hud-btn {
 .drawer button {
   height: 36px;
   padding: 0 14px;
-  border: none;
+  border: 1px solid transparent;   /* 和紅框按鈕一樣有 1px 邊框，大小才會一致 */
   border-radius: 6px;
   background: #3b82f6;
   color: #fff;
@@ -614,18 +652,21 @@ html.obs-view .exit-hud-btn {
 .drawer button.secondary { background: #374151; }
 .drawer button.secondary:hover { background: #4b5563; }
 
-/* 危險操作（例如清除金鑰）：紅色外框按鈕 */
-.drawer button.danger {
-  border: 1px solid #f05c6e;
+/* 危險／清除操作：紅色外框按鈕（設定抽屜與控制面板共用） */
+.drawer button.danger,
+.controls button.danger {
+  border: 2px solid #f05c6e;
   background: transparent;
   color: #f05c6e;
 }
 
-.drawer button.danger:hover {
+.drawer button.danger:hover,
+.controls button.danger:hover {
   background: rgba(240, 92, 110, 0.12);
 }
 
-.drawer button.danger:focus-visible {
+.drawer button.danger:focus-visible,
+.controls button.danger:focus-visible {
   outline: 2px solid rgba(240, 92, 110, 0.5);
   outline-offset: 2px;
 }

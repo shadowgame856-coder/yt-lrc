@@ -778,6 +778,41 @@ function loadVideo(id, auto = false) {
   markSelectedVideo();
 }
 
+// 停止並移除目前的影片，切回計時器模式從 0 待命
+function unloadVideo() {
+  if (ytReady && player && typeof player.stopVideo === "function") player.stopVideo();
+  pendingVideoId = null;
+  currentVideoId = null;
+  videoAutoLoaded = false;
+  if (playerWrap) playerWrap.classList.remove("has-video");
+  document.getElementById("ytInput").value = "";
+  markSelectedVideo();
+  modeSelect.value = "timer";
+  timerBar.style.display = "flex";
+  timerRunning = false;
+  elapsedMs = 0;
+  timerSeek.value = 0;
+  lastActiveIdx = -2;
+}
+
+document.getElementById("clearVideoBtn").addEventListener("click", () => {
+  const hadVideo = !!currentVideoId;
+  unloadVideo();
+  statusEl.textContent = hadVideo ? "已移除影片，切回計時器模式。" : "已清除影片網址。";
+});
+
+// 清除搜尋文字與搜尋結果
+document.getElementById("clearSearchBtn").addEventListener("click", () => {
+  if (searchAbort) searchAbort.abort();
+  if (videoAbort) videoAbort.abort();
+  songQueryInput.value = "";
+  searchResultsEl.innerHTML = "";
+  videoResultsEl.innerHTML = "";
+  resultsGrid.classList.add("hidden");
+  songQueryInput.focus();
+  statusEl.textContent = "已清除搜尋。";
+});
+
 document.getElementById("loadYtBtn").addEventListener("click", () => {
   const id = extractVideoId(document.getElementById("ytInput").value);
   if (!id) {
@@ -1292,16 +1327,7 @@ async function playPlaylistItem(id) {
     statusEl.textContent += " 影片載入中。";
   } else {
     // 停掉上一首的影片，避免它繼續播放，或被誤存成這首的影片
-    if (ytReady && player && typeof player.stopVideo === "function") player.stopVideo();
-    currentVideoId = null;
-    if (playerWrap) playerWrap.classList.remove("has-video");
-    document.getElementById("ytInput").value = "";
-    markSelectedVideo();
-    modeSelect.value = "timer";
-    timerBar.style.display = "flex";
-    timerRunning = false;
-    elapsedMs = 0;
-    timerSeek.value = 0;
+    unloadVideo();
     statusEl.textContent += " 這首沒有影片，請用計時器播放。";
   }
   lastActiveIdx = -2;
