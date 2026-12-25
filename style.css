@@ -1337,7 +1337,7 @@ html.obs-view .exit-hud-btn {
 }
 
 .blur-pop-item.show .blur-pop-char {
-  animation: blurInCrisp 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: blurInCrisp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;   /* 模糊到清晰的速度：數字越小越快（原本 0.72s） */
 }
 
 @keyframes blurInCrisp {
