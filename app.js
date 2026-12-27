@@ -250,7 +250,101 @@ openSettingsBtn.addEventListener("click", () => setDrawer(true));
 document.getElementById("closeSettingsBtn").addEventListener("click", () => setDrawer(false));
 drawerBackdrop.addEventListener("click", () => setDrawer(false));
 document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isDrawerOpen()) setDrawer(false);
+    if (e.key !== "Escape") return;
+    if (isDrawerOpen()) setDrawer(false);       // 設定開著時先關設定
+    else if (isHelpOpen()) setHelp(false);      // 再按一次 Esc 關使用說明
+});
+
+// ===== 使用說明：浮動視窗（不擋操作，可拖曳移動、拖曳右下角調整大小，位置與大小會記住） =====
+const helpPanel = document.getElementById("helpPanel");
+const helpHead = helpPanel.querySelector(".float-panel-head");
+const helpBody = helpPanel.querySelector(".float-panel-body");
+const openHelpBtn = document.getElementById("openHelpBtn");
+const HELP_RECT_STORAGE = "helpPanelRect";
+const HELP_EDGE = 8;   // 視窗和畫面邊緣至少保留的距離
+
+function isHelpOpen() {
+    return helpPanel.classList.contains("open");
+}
+
+// 讓整個視窗留在畫面內（大小由 CSS 限制不超過畫面），不會拖到找不到
+function placeHelpPanel(left, top) {
+    const maxLeft = Math.max(HELP_EDGE, window.innerWidth - helpPanel.offsetWidth - HELP_EDGE);
+    const maxTop = Math.max(HELP_EDGE, window.innerHeight - helpPanel.offsetHeight - HELP_EDGE);
+    helpPanel.style.left = `${Math.round(Math.min(Math.max(HELP_EDGE, left), maxLeft))}px`;
+    helpPanel.style.top = `${Math.round(Math.min(Math.max(HELP_EDGE, top), maxTop))}px`;
+}
+
+function saveHelpRect() {
+    store.set("localStorage", HELP_RECT_STORAGE, JSON.stringify({
+        left: helpPanel.offsetLeft, top: helpPanel.offsetTop,
+        width: helpPanel.offsetWidth, height: helpPanel.offsetHeight
+    }));
+}
+
+function restoreHelpRect() {
+    let saved = null;
+    try { saved = JSON.parse(store.get("localStorage", HELP_RECT_STORAGE) || "null"); } catch (_) { }
+    if (saved && saved.width > 0 && saved.height > 0) {
+        helpPanel.style.width = `${saved.width}px`;
+        helpPanel.style.height = `${saved.height}px`;
+        placeHelpPanel(saved.left, saved.top);
+    } else {
+        // 第一次打開：放在右上角，蓋住字幕預覽而不是控制面板
+        placeHelpPanel(window.innerWidth - helpPanel.offsetWidth - 24, 72);
+    }
+}
+
+function setHelp(open) {
+    helpPanel.classList.toggle("open", open);
+    helpPanel.setAttribute("aria-hidden", String(!open));
+    openHelpBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+        restoreHelpRect();
+        helpBody.scrollTop = 0;   // 每次都從第一段開始看
+        helpPanel.focus({ preventScroll: true });
+    } else if (helpPanel.contains(document.activeElement)) {
+        openHelpBtn.focus();      // 關閉後把焦點還給「使用說明」按鈕
+    }
+}
+
+openHelpBtn.addEventListener("click", () => setHelp(!isHelpOpen()));
+document.getElementById("closeHelpBtn").addEventListener("click", () => setHelp(false));
+
+// 拖曳標題列移動視窗
+let helpDrag = null;
+helpHead.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    helpDrag = { dx: e.clientX - helpPanel.offsetLeft, dy: e.clientY - helpPanel.offsetTop };
+    helpHead.setPointerCapture(e.pointerId);
+    helpPanel.classList.add("dragging");
+    e.preventDefault();
+});
+helpHead.addEventListener("pointermove", (e) => {
+    if (helpDrag) placeHelpPanel(e.clientX - helpDrag.dx, e.clientY - helpDrag.dy);
+});
+function endHelpDrag() {
+    if (!helpDrag) return;
+    helpDrag = null;
+    helpPanel.classList.remove("dragging");
+    saveHelpRect();
+}
+helpHead.addEventListener("pointerup", endHelpDrag);
+helpHead.addEventListener("pointercancel", endHelpDrag);
+
+// 拖曳右下角調整大小後記住大小
+if ("ResizeObserver" in window) {
+    let resizeTimer = null;
+    new ResizeObserver(() => {
+        if (!isHelpOpen() || helpDrag) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(saveHelpRect, 300);
+    }).observe(helpPanel);
+}
+
+// 瀏覽器視窗變小時，把說明視窗拉回畫面內
+window.addEventListener("resize", () => {
+    if (isHelpOpen()) placeHelpPanel(helpPanel.offsetLeft, helpPanel.offsetTop);
 });
 
 // 顯示／隱藏切換（YouTube 金鑰、OBS 密碼共用）

@@ -15,10 +15,13 @@
 
 <body>
 
-  <!-- 最左欄：上方 OBS 狀態與「純字幕檢視」「設定」，下方歌單 -->
+  <!-- 最左欄：上方 OBS 狀態、「使用說明」「純字幕檢視」「設定」，下方歌單 -->
   <div class="side-col">
     <div class="topbar">
-      <span id="obsStatusMini" class="obs-status" role="status" title="OBS WebSocket 連線狀態">OBS 未連線</span>
+      <div class="topbar-row">
+        <span id="obsStatusMini" class="obs-status" role="status" title="OBS WebSocket 連線狀態">OBS 未連線</span>
+        <button id="openHelpBtn" type="button" class="help-btn" aria-haspopup="dialog" aria-controls="helpPanel">使用說明</button>
+      </div>
       <div class="topbar-actions">
         <button id="toggleHudBtn" type="button" class="secondary">純字幕檢視 (H)</button>
         <button id="openSettingsBtn" type="button" aria-haspopup="dialog" aria-controls="settingsDrawer">設定</button>
@@ -202,6 +205,119 @@
       <div class="hint">YouTube 影片在這個瀏覽器播放，直播要聽到聲音，請在 OBS 用「應用程式音訊擷取」抓這個瀏覽器。</div>
     </section>
   </aside>
+
+  <!-- 使用說明：浮動視窗，可拖曳標題列移動、拖曳右下角調整大小，開著也能繼續操作 -->
+  <section id="helpPanel" class="float-panel" role="dialog" aria-modal="false" aria-labelledby="helpTitle" aria-hidden="true" tabindex="-1">
+    <div class="float-panel-head" title="拖曳可移動視窗">
+      <h2 id="helpTitle">使用說明</h2>
+      <button id="closeHelpBtn" type="button" aria-label="關閉使用說明">關閉</button>
+    </div>
+    <div class="float-panel-body">
+      <section class="drawer-card">
+        <div class="section-title">1. OBS 直播設定</div>
+        <div class="help-sub">1.1 在 OBS 啟用 WebSocket</div>
+        <ul class="help-list">
+          <li>開啟 OBS Studio，依序選擇「工具」→「WebSocket 伺服器設定」。</li>
+          <li>勾選「啟用 WebSocket 伺服器」，按「顯示連線資訊」取得連線密碼。</li>
+          <li>在本工具的「設定」中填寫 OBS WebSocket 伺服器位址及連線密碼。同一台電腦預設位址為 <code>ws://127.0.0.1:4455</code>。</li>
+        </ul>
+        <div class="help-sub">1.2 新增 OBS 瀏覽器來源</div>
+        <ul class="help-list">
+          <li>在 OBS 的來源區新增「瀏覽器」來源。</li>
+          <li>在本工具設定區找到「OBS 設定說明」，按「複製」取得 OBS 瀏覽器來源網址，貼入 OBS。<br>
+            來源網址：<code class="long-url">https://shadowgame856-coder.github.io/yt-lrc/index.html?view=obs</code></li>
+          <li>設定寬度 1920、高度 1080。</li>
+          <li>回到本工具按「連線 OBS」，確認連線狀態及預覽是否正常。</li>
+        </ul>
+        <div class="help-note">
+          影片聲音在這個瀏覽器播放，直播要有聲音請在 OBS 用「應用程式音訊擷取」抓這個瀏覽器。<br>
+          同時開了好幾個控制頁時，OBS 只跟著最後連上 OBS 的那一頁。
+        </div>
+      </section>
+
+      <section class="drawer-card">
+        <div class="section-title">2. 載入歌詞</div>
+        <div class="help-sub">2.1 線上搜尋歌詞</div>
+        <ul class="help-list">
+          <li>在「搜尋」欄位輸入歌名、歌手或歌詞片段。</li>
+          <li>按「搜尋歌詞」或 Enter，從搜尋結果選取所需歌曲。</li>
+          <li>檢查回傳的歌詞時間軸是否與歌曲版本相符。如需重新搜尋，按搜尋區的「清除」。</li>
+        </ul>
+        <div class="help-sub">2.2 載入本機 LRC 檔案</div>
+        <ul class="help-list">
+          <li>按「選取本機 .lrc」，從電腦選擇已準備好的 LRC 檔。</li>
+          <li>確認「歌詞時間軸」內容及下方動態歌詞。若需調整內容，直接編輯後按「整理並套用」。</li>
+        </ul>
+        <div class="help-sub">2.3 貼上或手動編輯時間軸</div>
+        <ul class="help-list">
+          <li>在「歌詞時間軸」欄位貼上或輸入內容，每行使用 <code>[分:秒.小數]</code> 加上字幕文字。</li>
+          <li>按「整理並套用」，網站會整理內容並套用至字幕預覽。</li>
+          <li>在「動態歌詞」區點選任一行，可跳至該句時間。若要另存整理後的 LRC 檔，按「下載 .lrc」。</li>
+        </ul>
+        <div class="help-note">歌詞時間軸的紅色「清除」會清空歌詞和字幕，影片不受影響。</div>
+      </section>
+
+      <section class="drawer-card">
+        <div class="section-title">3. 播放模式</div>
+        <div class="help-sub">3.1 計時器模式</div>
+        <ul class="help-list">
+          <li>按「開始計時」啟動，使用同一按鈕暫停；按「歸零」回到起點。</li>
+          <li>拖曳計時器進度，或點選動態歌詞中的指定句子定位。</li>
+        </ul>
+        <p class="help-desc">適用於字幕彩排、無影片展示，以及搭配自行控制的外部音源。計時器本身不播放音樂。</p>
+        <div class="help-sub">3.2 YouTube 內嵌同步</div>
+        <ul class="help-list">
+          <li>輸入 YouTube 影片網址或影片 ID，按「載入影片」。</li>
+          <li>於影片播放時確認字幕隨播放時間更新；須使用與歌詞時間軸相符的影片版本。</li>
+          <li>若需移除影片，按影片欄旁的「清除」，將停止影片並切回計時器。</li>
+        </ul>
+        <div class="help-note">在「設定」填了 YouTube API 金鑰時，從搜尋結果選取歌詞會同時搜尋影片，在右邊的影片結果點一部就會直接載入。</div>
+      </section>
+
+      <section class="drawer-card">
+        <div class="section-title">4. 字幕</div>
+        <ul class="help-list">
+          <li>點選「樣式1」、「樣式2」或「樣式3」，從右側預覽比較不同動態效果。</li>
+          <li>按「純字幕檢視 (H)」或鍵盤 H，可隱藏控制介面，專注顯示字幕。</li>
+          <li>按「退出純字幕 (H)」或再次按 H，返回操作介面。</li>
+        </ul>
+        <div class="help-note">
+          「動態歌詞」會亮起正在播的那行。<br>
+          切換樣式時 OBS 畫面會一起換。
+        </div>
+      </section>
+
+      <section class="drawer-card">
+        <div class="section-title">5. 偏移（字幕和歌聲對不上時）</div>
+        <ul class="help-list">
+          <li>字幕比歌聲<b>早</b>出現：按 <b>+</b>，讓字幕晚一點。</li>
+          <li>字幕比歌聲<b>晚</b>出現：按 <b>−</b>，讓字幕早一點。</li>
+          <li>「重設」回到 0 ms。1000 ms = 1 秒。</li>
+          <li>建議先用 500 或 1000 ms 粗調，再用 100 ms 微調。</li>
+        </ul>
+        <div class="help-note">若前後段的誤差不同，須逐句修正時間軸，不能只靠整體偏移。</div>
+      </section>
+
+      <section class="drawer-card">
+        <div class="section-title">6. 歌單</div>
+        <ul class="help-list">
+          <li>載入歌詞、選好影片、偏移和樣式後，按「＋ 加入目前曲目」存起來。</li>
+          <li>點一首就會套用它的歌詞、影片、偏移和樣式；播完不會自動換下一首。</li>
+          <li>拖曳可以調整順序，右邊的按鈕可以改名或刪除。</li>
+          <li>「匯出 Excel」備份歌單，「匯入 Excel」加回來，也可以在 Excel 裡編輯後再匯入。</li>
+        </ul>
+      </section>
+
+      <section class="drawer-card">
+        <div class="section-title">快捷鍵</div>
+        <ul class="help-list">
+          <li><kbd>H</kbd>：切換純字幕檢視（也可以按右上角「退出純字幕」）。</li>
+          <li><kbd>Esc</kbd>：關閉設定或使用說明。</li>
+          <li>這個說明視窗：拖曳標題列可以移動，拖曳右下角可以調整大小，下次打開會記住位置。</li>
+        </ul>
+      </section>
+    </div>
+  </section>
 
   <div class="stage">
     <div id="playerWrap" class="player-wrap">
