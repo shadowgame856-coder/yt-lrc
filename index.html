@@ -72,13 +72,50 @@
     <div class="section">
       <div class="section-title">播放與樣式</div>
       <div class="row">
-        <select id="modeSelect">
-          <option value="timer" selected>計時器</option>
+        <select id="modeSelect" aria-label="播放模式">
+          <option value="timer">計時器</option>
           <option value="yt">YouTube 內嵌同步</option>
+          <option value="audio" selected>本機音檔</option>
         </select>
-        <input id="ytInput" class="grow" type="text" placeholder="YouTube 網址或影片 ID（例如 https://youtu.be/...）">
-        <button id="loadYtBtn" type="button">載入影片</button>
-        <button id="clearVideoBtn" type="button" class="danger" title="停止並移除目前的影片，切回計時器">清除</button>
+        <!-- 計時器／YouTube 模式：影片網址 -->
+        <span id="ytSourceControls" class="source-controls" hidden>
+          <input id="ytInput" class="grow" type="text" placeholder="YouTube 網址或影片 ID（例如 https://youtu.be/...）">
+          <button id="loadYtBtn" type="button">載入影片</button>
+          <button id="clearVideoBtn" type="button" class="danger" title="停止並移除目前的影片，切回計時器">清除</button>
+        </span>
+        <!-- 本機音檔模式：選取電腦裡的音檔（只在這台電腦播放，不會上傳） -->
+        <span id="audioSourceControls" class="source-controls">
+          <label class="file-btn">選取音檔<input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus"></label>
+          <span id="audioFileName" class="audio-file-name grow">尚未選取音檔</span>
+          <button id="clearAudioBtn" type="button" class="danger" title="停止並移除目前的音檔">清除</button>
+        </span>
+      </div>
+      <div id="timerBar" class="row">
+        <button id="timerToggleBtn" type="button" aria-pressed="false" disabled>▶ 播放</button>
+        <button id="timerResetBtn" type="button" class="secondary">歸零</button>
+        <input id="timerSeek" class="grow" type="range" min="0" max="600000" step="100" value="0" aria-label="計時器進度">
+        <span id="timerText" class="timer-text">00:00.0 / 10:00</span>
+      </div>
+      <!-- 音訊調整：YouTube 與本機音檔模式才顯示；音高只有本機音檔可用 -->
+      <div id="audioBar" class="audio-bar">
+        <span class="audio-group">
+          <label for="volumeSlider" class="field-label">音量</label>
+          <input id="volumeSlider" type="range" min="0" max="100" step="1" value="100">
+          <span id="volumeText" class="audio-value">100</span>
+          <button id="muteBtn" type="button" class="secondary" aria-pressed="false">靜音</button>
+        </span>
+        <span id="pitchGroup" class="audio-group">
+          <label for="pitchSlider" class="field-label">音高</label>
+          <input id="pitchSlider" type="range" min="-6" max="6" step="1" value="0">
+          <span id="pitchText" class="audio-value">0 半音</span>
+          <button id="pitchResetBtn" type="button" class="secondary">重設</button>
+        </span>
+        <span id="speedGroup" class="audio-group">
+          <label for="speedSlider" class="field-label">速度</label>
+          <input id="speedSlider" type="range" min="0.5" max="2" step="0.05" value="1">
+          <span id="speedText" class="audio-value">1.00x</span>
+          <button id="speedResetBtn" type="button" class="secondary">重設</button>
+        </span>
       </div>
       <div class="row">
         <span class="field-label">字幕樣式</span>
@@ -87,12 +124,6 @@
           <button id="styleBtn2" type="button" class="style-btn secondary" data-style="soft-wave">樣式2</button>
           <button id="styleBtn3" type="button" class="style-btn secondary" data-style="blur-pop">樣式3</button>
         </div>
-      </div>
-      <div id="timerBar" class="row">
-        <button id="timerToggleBtn" type="button" aria-pressed="false">▶ 開始計時</button>
-        <button id="timerResetBtn" type="button" class="secondary">歸零</button>
-        <input id="timerSeek" class="grow" type="range" min="0" max="600000" step="100" value="0" aria-label="計時器進度">
-        <span id="timerText" class="timer-text">00:00.0 / 10:00</span>
       </div>
     </div>
 
@@ -206,6 +237,18 @@
     </section>
   </aside>
 
+  <!-- 頁面內的提示視窗：取代瀏覽器的 prompt／confirm（那種視窗會卡住整個網頁，正在播的音檔會跳針） -->
+  <dialog id="askDialog" class="ask-dialog" aria-labelledby="askMessage">
+    <form method="dialog" id="askForm">
+      <div id="askMessage" class="ask-message"></div>
+      <input id="askInput" type="text" autocomplete="off" spellcheck="false">
+      <div class="ask-actions">
+        <button id="askCancelBtn" type="button" class="secondary">取消</button>
+        <button id="askOkBtn" type="submit">確定</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- 使用說明：浮動視窗，可拖曳標題列移動、拖曳右下角調整大小，開著也能繼續操作 -->
   <section id="helpPanel" class="float-panel" role="dialog" aria-modal="false" aria-labelledby="helpTitle" aria-hidden="true" tabindex="-1">
     <div class="float-panel-head" title="拖曳可移動視窗">
@@ -261,17 +304,34 @@
         <div class="section-title">3. 播放模式</div>
         <div class="help-sub">3.1 計時器模式</div>
         <ul class="help-list">
+          <li>在「播放與樣式」選擇「計時器」。</li>
           <li>按「開始計時」啟動，使用同一按鈕暫停；按「歸零」回到起點。</li>
           <li>拖曳計時器進度，或點選動態歌詞中的指定句子定位。</li>
         </ul>
         <p class="help-desc">適用於字幕彩排、無影片展示，以及搭配自行控制的外部音源。計時器本身不播放音樂。</p>
         <div class="help-sub">3.2 YouTube 內嵌同步</div>
         <ul class="help-list">
+          <li>在播放模式選擇「YouTube 內嵌同步」。</li>
           <li>輸入 YouTube 影片網址或影片 ID，按「載入影片」。</li>
           <li>於影片播放時確認字幕隨播放時間更新；須使用與歌詞時間軸相符的影片版本。</li>
           <li>若需移除影片，按影片欄旁的「清除」，將停止影片並切回計時器。</li>
         </ul>
         <div class="help-note">在「設定」填了 YouTube API 金鑰時，從搜尋結果選取歌詞會同時搜尋影片，在右邊的影片結果點一部就會直接載入。</div>
+        <div class="help-sub">3.3 本機音檔</div>
+        <ul class="help-list">
+          <li>播放模式預設為「本機音檔」，按「選取音檔」選擇電腦裡的 mp3、m4a、wav 等檔案。</li>
+          <li>選檔後需要幾秒讀取音檔（歌越長越久），讀取完成才能按播放。</li>
+          <li>按「▶ 播放」開始，使用同一按鈕暫停；拖曳進度或點選動態歌詞可跳到指定句子。</li>
+          <li>音檔只在這台電腦播放，不會上傳。重新整理網頁後需要重新選取。</li>
+        </ul>
+        <div class="help-sub">3.4 音量、音高、速度</div>
+        <ul class="help-list">
+          <li><b>音量</b>：拖曳滑桿調整，「靜音」可暫時關閉聲音。YouTube 與本機音檔都可用。</li>
+          <li><b>音高</b>：拖曳滑桿以半音為單位升降，範圍 −6 到 +6，只有本機音檔可用。</li>
+          <li><b>速度</b>：拖曳滑桿調整，範圍 0.5–2 倍；本機音檔每格 0.05 倍，YouTube 每格 0.25 倍。</li>
+          <li>按「重設」回到原調或 1 倍速。調整音高或速度時，字幕會跟著歌曲時間走，不會跑掉。</li>
+        </ul>
+        <div class="help-note">升降 1–3 個半音聽起來最自然，幅度越大人聲越容易有機械感。音高功能需要網路連線載入元件。</div>
       </section>
 
       <section class="drawer-card">
@@ -301,8 +361,9 @@
       <section class="drawer-card">
         <div class="section-title">6. 歌單</div>
         <ul class="help-list">
-          <li>載入歌詞、選好影片、偏移和樣式後，按「＋ 加入目前曲目」存起來。</li>
-          <li>點一首就會套用它的歌詞、影片、偏移和樣式；播完不會自動換下一首。</li>
+          <li>載入歌詞、選好影片或音檔，調好偏移、樣式、音量、音高和速度後，按「＋ 加入目前曲目」存起來。</li>
+          <li>點一首就會套用它的歌詞、影片或音檔、偏移、樣式，以及音量、音高、速度；播完不會自動換下一首。</li>
+          <li>使用本機音檔的曲目，點選時會跳出選檔視窗，請選同一個檔案。</li>
           <li>拖曳可以調整順序，右邊的按鈕可以改名或刪除。</li>
           <li>「匯出 Excel」備份歌單，「匯入 Excel」加回來，也可以在 Excel 裡編輯後再匯入。</li>
         </ul>

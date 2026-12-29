@@ -857,6 +857,84 @@ html.obs-view .float-panel {
   display: none !important;
 }
 
+/* ===== 頁面內的提示視窗（輸入歌名、確認刪除、匯入方式） ===== */
+.ask-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid #374151;
+  border-radius: 10px;
+  background: #1f232d;
+  color: #f3f4f6;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  font: 14px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+
+.ask-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.ask-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+
+.ask-message {
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-line;          /* 訊息裡的換行照樣顯示 */
+}
+
+.ask-dialog input[type="text"] {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #374151;
+  border-radius: 6px;
+  outline: none;
+  background: #111318;
+  color: #fff;
+  font: inherit;
+}
+
+.ask-dialog input[type="text"]:focus {
+  border-color: #3b82f6;
+}
+
+.ask-dialog input[hidden] {
+  display: none;
+}
+
+.ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ask-actions button {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #3b82f6;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ask-actions button:hover { background: #2563eb; }
+.ask-actions button.secondary { background: #374151; }
+.ask-actions button.secondary:hover { background: #4b5563; }
+
+.ask-actions button.danger {
+  border: 2px solid #f05c6e;
+  background: transparent;
+  color: #f05c6e;
+}
+
+.ask-actions button.danger:hover { background: rgba(240, 92, 110, 0.12); }
+
 /* 使用說明內容 */
 .help-list {
   margin: 0;
@@ -975,6 +1053,79 @@ html.obs-view .float-panel {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+/* ===== 播放來源：影片網址或本機音檔，依播放模式切換 ===== */
+.source-controls {
+  display: contents;             /* 不影響原本那一列的排列 */
+}
+
+.source-controls[hidden] {
+  display: none;
+}
+
+.audio-file-name {
+  overflow: hidden;
+  color: #cbd5e1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ===== 音訊調整：音量、音高、速度，一項一列：名稱｜滑桿｜數值｜按鈕 ===== */
+.audio-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 5.2em auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.audio-bar[hidden] {
+  display: none;
+}
+
+.audio-group {
+  display: contents;             /* 三組共用同一個格線，滑桿與按鈕上下對齊 */
+}
+
+.controls .audio-bar input[type="range"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.audio-value {
+  font-family: Consolas, Monaco, monospace;
+  color: #e5e7eb;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.controls .audio-bar button {
+  min-width: 72px;
+  justify-content: center;
+}
+
+.controls .audio-bar button[aria-pressed="true"] {
+  border-color: #f05c6e;
+  background: rgba(240, 92, 110, 0.12);
+  color: #f05c6e;
+}
+
+/* 無法使用的按鈕（例如 YouTube 模式的音高）：變淡，滑鼠移到整組上會顯示原因 */
+.controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* 無法使用的滑桿（YouTube 模式的音高）：變淡 */
+.controls .audio-bar input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.audio-group.is-disabled .field-label,
+.audio-group.is-disabled .audio-value {
+  opacity: 0.45;
 }
 
 /* 計時器進度滑桿 */

@@ -137,9 +137,25 @@ window.onYouTubeIframeAPIReady = function () {
         events: {
             onReady: () => {
                 ytReady = true;
+                applyYtAudio();
                 if (pendingVideoId) {
                     player.loadVideoById(pendingVideoId);
                     pendingVideoId = null;
+                }
+            },
+            // 每部影片開始播放時套用一次音量與速度（之後在 YouTube 播放器裡自己調的不會被蓋掉）
+            onStateChange: (e) => {
+                if (e.data === 1 && ytAudioAppliedFor !== currentVideoId) {
+                    ytAudioAppliedFor = currentVideoId;
+                    applyYtAudio();
+                }
+            },
+            // YouTube 只支援固定幾種速度：以實際生效的速度為準
+            onPlaybackRateChange: (e) => {
+                const rate = Number(e.data);
+                if (getMode() === "yt" && rate > 0) {
+                    audioSettings.speed = rate;
+                    syncAudioBar();
                 }
             }
         }
@@ -250,10 +266,48 @@ openSettingsBtn.addEventListener("click", () => setDrawer(true));
 document.getElementById("closeSettingsBtn").addEventListener("click", () => setDrawer(false));
 drawerBackdrop.addEventListener("click", () => setDrawer(false));
 document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || askDialog.open) return;   // 提示視窗開著時，Esc 只關提示視窗
     if (isDrawerOpen()) setDrawer(false);       // 設定開著時先關設定
     else if (isHelpOpen()) setHelp(false);      // 再按一次 Esc 關使用說明
 });
+
+// ===== 頁面內的提示視窗 =====
+// 不用瀏覽器內建的 prompt／confirm：那種視窗開著時整個網頁會停住，本機音檔會跳針。
+const askDialog = document.getElementById("askDialog");
+const askForm = document.getElementById("askForm");
+const askMessage = document.getElementById("askMessage");
+const askInput = document.getElementById("askInput");
+const askOkBtn = document.getElementById("askOkBtn");
+const askCancelBtn = document.getElementById("askCancelBtn");
+let askResolve = null;
+
+// input 不是 null 時要使用者輸入文字（回傳文字，取消回傳 null）；否則是確認（回傳 true／false）
+function askUser({ message, input = null, okText = "確定", cancelText = "取消", danger = false }) {
+    if (askResolve) finishAsk(false);   // 上一個還沒回答：當作取消
+    return new Promise(resolve => {
+        const isInput = input !== null;
+        askMessage.textContent = message;
+        askInput.hidden = !isInput;
+        askInput.value = isInput ? input : "";
+        askOkBtn.textContent = okText;
+        askOkBtn.className = danger ? "danger" : "";
+        askCancelBtn.textContent = cancelText;
+        askResolve = (ok) => resolve(isInput ? (ok ? askInput.value : null) : ok);
+        askDialog.showModal();
+        if (isInput) { askInput.focus(); askInput.select(); } else askOkBtn.focus();
+    });
+}
+
+function finishAsk(ok) {
+    const resolve = askResolve;
+    askResolve = null;
+    if (askDialog.open) askDialog.close();
+    if (resolve) resolve(ok);
+}
+
+askForm.addEventListener("submit", (e) => { e.preventDefault(); finishAsk(true); });
+askCancelBtn.addEventListener("click", () => finishAsk(false));
+askDialog.addEventListener("cancel", (e) => { e.preventDefault(); finishAsk(false); });   // Esc
 
 // ===== 使用說明：浮動視窗（不擋操作，可拖曳移動、拖曳右下角調整大小，位置與大小會記住） =====
 const helpPanel = document.getElementById("helpPanel");
@@ -732,6 +786,12 @@ async function searchSongs() {
 }
 
 async function matchVideoForSong(song) {
+    if (getMode() === "audio" && audioName) {
+        // 已經在用本機音檔：不搜尋影片，也不會自動切到 YouTube（順便省 API 配額）
+        if (videoAbort) videoAbort.abort();
+        renderVideoResults([], "目前使用本機音檔，沒有搜尋影片。");
+        return;
+    }
     if (!getYtApiKey()) {
         renderVideoResults([], "請先在「設定」輸入 YouTube API 金鑰，才能搜尋影片。");
         return;
@@ -794,11 +854,44 @@ songQueryInput.addEventListener("keydown", (e) => {
     }
 });
 
-modeSelect.addEventListener("change", () => {
-    const isTimer = modeSelect.value === "timer";
-    timerBar.style.display = isTimer ? "flex" : "none";
-    if (!isTimer) timerRunning = false;
+// ===== 播放模式：timer（計時器）／yt（YouTube 內嵌同步）／audio（本機音檔） =====
+function getMode() {
+    return modeSelect.value;
+}
+
+function setMode(mode) {
+    modeSelect.value = mode;
+    applyModeUI();
+}
+
+// 依模式切換顯示的控制項，並停掉不屬於這個模式的播放
+function applyModeUI() {
+    const mode = getMode();
+    timerBar.style.display = mode === "yt" ? "none" : "flex";   // 計時器與本機音檔共用進度列
+    ytSourceControls.hidden = mode === "audio";
+    audioSourceControls.hidden = mode !== "audio";
+    audioBar.hidden = mode === "timer";
+    if (mode !== "timer") timerRunning = false;
+    if (mode !== "audio" && audioIsPlaying()) audioPause();
+    if (mode === "audio" && currentVideoId && ytReady && player && typeof player.pauseVideo === "function") player.pauseVideo();
+    if (mode === "yt" && Math.abs(audioSettings.speed * 4 - Math.round(audioSettings.speed * 4)) > 1e-6) {
+        audioSettings.speed = Math.round(audioSettings.speed * 4) / 4;   // YouTube 只支援每 0.25 倍一種速度
+        applyAudioSettings();
+    }
+    if (mode === "timer") {
+        timerSeek.max = String(timerMaxMs);   // 從音檔模式切回來時，進度列長度改回計時器的
+        timerSeek.value = elapsedMs;
+    }
+    timerBtnState = null;
+    syncTimerButton();
+    syncAudioBar();
     lastPerf = performance.now();
+    lastActiveIdx = -2;
+}
+
+modeSelect.addEventListener("change", () => {
+    applyModeUI();
+    if (getMode() === "audio" && !audioName) statusEl.textContent = "請按「選取音檔」選擇電腦裡的音檔。";
 });
 
 styleButtons.forEach(btn => {
@@ -817,15 +910,31 @@ styleButtons.forEach(btn => {
 const timerToggleBtn = document.getElementById("timerToggleBtn");
 let timerBtnState = null;
 
+// 本機音檔模式共用這一列：按鈕改成「▶ 播放」「❚❚ 暫停」，沒有音檔時整列停用
 function syncTimerButton() {
-    if (timerBtnState === timerRunning) return;
-    timerBtnState = timerRunning;
-    timerToggleBtn.textContent = timerRunning ? "❚❚ 暫停計時" : "▶ 開始計時";
-    timerToggleBtn.classList.toggle("secondary", timerRunning);
-    timerToggleBtn.setAttribute("aria-pressed", String(timerRunning));
+    const isAudio = getMode() === "audio";
+    const playing = isAudio ? audioIsPlaying() : timerRunning;
+    const noAudio = isAudio && !audioReady;
+    const key = `${isAudio}|${playing}|${noAudio}`;
+    if (timerBtnState === key) return;
+    timerBtnState = key;
+    if (isAudio) {
+        timerToggleBtn.textContent = playing ? "❚❚ 暫停" : "▶ 播放";
+    } else {
+        timerToggleBtn.textContent = playing ? "❚❚ 暫停計時" : "▶ 開始計時";
+    }
+    timerToggleBtn.classList.toggle("secondary", playing);
+    timerToggleBtn.setAttribute("aria-pressed", String(playing));
+    timerToggleBtn.disabled = noAudio;
+    timerResetBtn.disabled = noAudio;
+    timerSeek.disabled = noAudio;
 }
 
 timerToggleBtn.addEventListener("click", () => {
+    if (getMode() === "audio") {
+        toggleAudioPlay();
+        return;
+    }
     // 已經停在結尾時按「開始」：從頭重新計時，不然會一按就立刻停止
     if (!timerRunning && elapsedMs >= timerMaxMs) {
         elapsedMs = 0;
@@ -837,8 +946,13 @@ timerToggleBtn.addEventListener("click", () => {
     syncTimerButton();
 });
 
-document.getElementById("timerResetBtn").addEventListener("click", () => {
-    elapsedMs = 0;
+const timerResetBtn = document.getElementById("timerResetBtn");
+timerResetBtn.addEventListener("click", () => {
+    if (getMode() === "audio") {
+        audioSeek(0);
+    } else {
+        elapsedMs = 0;
+    }
     timerSeek.value = 0;
     lastActiveIdx = -2;
     clearLyricBlocks();
@@ -847,7 +961,11 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
 
 timerSeek.addEventListener("input", () => {
     seeking = true;
-    elapsedMs = Number(timerSeek.value);
+    if (getMode() === "audio") {
+        audioSeek(Number(timerSeek.value) / 1000);
+    } else {
+        elapsedMs = Number(timerSeek.value);
+    }
     lastPerf = performance.now();
     lastActiveIdx = -2;
 });
@@ -858,9 +976,9 @@ timerSeek.addEventListener("change", () => {
 
 function loadVideo(id, auto = false) {
     videoAutoLoaded = auto;
-    modeSelect.value = "yt";
-    timerBar.style.display = "none";
-    timerRunning = false;
+    unloadAudio();   // 同一時間只用一種聲音來源
+    ytAudioAppliedFor = null;
+    setMode("yt");
     if (playerWrap) playerWrap.classList.add("has-video");
     if (ytReady && player) {
         player.loadVideoById(id);
@@ -873,8 +991,8 @@ function loadVideo(id, auto = false) {
     markSelectedVideo();
 }
 
-// 停止並移除目前的影片，切回計時器模式從 0 待命
-function unloadVideo() {
+// 停止並移除目前的影片（不切換模式）
+function forgetVideo() {
     if (ytReady && player && typeof player.stopVideo === "function") player.stopVideo();
     pendingVideoId = null;
     currentVideoId = null;
@@ -882,10 +1000,14 @@ function unloadVideo() {
     if (playerWrap) playerWrap.classList.remove("has-video");
     document.getElementById("ytInput").value = "";
     markSelectedVideo();
-    modeSelect.value = "timer";
-    timerBar.style.display = "flex";
+}
+
+// 停止並移除目前的影片，切回計時器模式從 0 待命
+function unloadVideo() {
+    forgetVideo();
     timerRunning = false;
     elapsedMs = 0;
+    setMode("timer");
     timerSeek.value = 0;
     lastActiveIdx = -2;
 }
@@ -895,6 +1017,369 @@ document.getElementById("clearVideoBtn").addEventListener("click", () => {
     unloadVideo();
     statusEl.textContent = hadVideo ? "已移除影片，切回計時器模式。" : "已清除影片網址。";
 });
+
+// ===== 本機音檔＋音訊調整（音量、音高、速度） =====
+// 音檔整首解碼後交給 SoundTouchJS 的 PitchShifter 處理：音高與速度分開調整，再經過音量送到喇叭。
+// 音高元件從 CDN 載入；載入失敗時改用一般 <audio> 播放（可調音量與速度，不能調音高）。
+// 音檔只在這台電腦處理，不會上傳。
+const SOUNDTOUCH_MODULE_URLS = [
+    "https://cdn.jsdelivr.net/npm/soundtouchjs@0.1.30/dist/soundtouch.js",
+    "https://esm.sh/soundtouchjs@0.1.30"
+];
+const SHIFTER_BUFFER_SIZE = 4096;   // 每次處理的取樣數：大一點比較不怕畫面忙碌時斷音
+const SHIFTER_START_DELAY = 0.19;   // 按播放到真正出聲約 0.19 秒（4096 緩衝＋處理延遲，實測），字幕時間會扣掉這段
+const PITCH_MIN = -6;
+const PITCH_MAX = 6;
+const SPEED_MIN = 0.5;
+const SPEED_MAX = 2;
+const SPEED_STEP = 0.05;      // 本機音檔：滑桿每格 0.05 倍
+const YT_SPEED_STEP = 0.25;   // YouTube 只支援 0.5、0.75、1、1.25、1.5 這幾種速度
+
+const ytSourceControls = document.getElementById("ytSourceControls");
+const audioSourceControls = document.getElementById("audioSourceControls");
+const audioFileInput = document.getElementById("audioFileInput");
+const audioFileNameEl = document.getElementById("audioFileName");
+const audioBar = document.getElementById("audioBar");
+const volumeSlider = document.getElementById("volumeSlider");
+const volumeText = document.getElementById("volumeText");
+const muteBtn = document.getElementById("muteBtn");
+const pitchGroup = document.getElementById("pitchGroup");
+const pitchSlider = document.getElementById("pitchSlider");
+const pitchText = document.getElementById("pitchText");
+const pitchResetBtn = document.getElementById("pitchResetBtn");
+const speedSlider = document.getElementById("speedSlider");
+const speedText = document.getElementById("speedText");
+const speedResetBtn = document.getElementById("speedResetBtn");
+
+const audioEl = new Audio();       // 備用：音高元件載入失敗時用一般播放
+audioEl.preload = "auto";
+let audioName = "";          // 目前載入的音檔檔名
+let audioUrl = "";           // 備用播放的暫時網址（blob:），換檔或清除時釋放
+let audioEngine = "";        // "shifter"（可調音高）或 "element"（備用）
+let audioReady = false;      // 音檔讀取、解碼完成，可以播放
+let audioLoadToken = 0;      // 換檔時用來作廢還在解碼的上一個檔案
+let audioCtx = null;
+let audioGain = null;
+let audioBuffer = null;
+let shifter = null;
+let shifterPlaying = false;
+let shifterEnded = false;
+let shifterClock = { pos: 0, at: 0 };   // 歌曲時間 pos 對應到 AudioContext 時間 at（播放中依速度往前推算）
+let pitchFailReason = "";
+let soundTouchLib = null;
+let pendingAudioName = "";   // 從歌單播放時，等使用者重選的檔名
+let ytAudioAppliedFor = null;
+const audioSettings = { volume: 100, muted: false, pitch: 0, speed: 1 };
+
+function clampNum(v, min, max) {
+    return Math.min(max, Math.max(min, v));
+}
+
+function formatPitch(n) {
+    return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
+}
+
+function formatSpeed(v) {
+    return `${Number(v).toFixed(2)}x`;
+}
+
+function loadSoundTouch() {
+    if (!soundTouchLib) {
+        soundTouchLib = (async () => {
+            for (const url of SOUNDTOUCH_MODULE_URLS) {
+                try {
+                    const mod = await import(url);
+                    if (mod && mod.PitchShifter) return mod;
+                } catch (err) {
+                    console.warn("音高元件載入失敗：", url, err);
+                }
+            }
+            throw new Error("音高元件載入失敗（需要網路連線），目前只能調整音量和速度。");
+        })();
+        soundTouchLib.catch(() => { soundTouchLib = null; });   // 下次選檔再試一次
+    }
+    return soundTouchLib;
+}
+
+function ensureAudioCtx() {
+    if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+        audioGain = audioCtx.createGain();
+        audioGain.connect(audioCtx.destination);
+    }
+    return audioCtx;
+}
+
+// 播放到結尾（PitchShifter 已經沒有聲音可以輸出）
+function onShifterEnd() {
+    if (!shifterPlaying) return;
+    shifter.disconnect();
+    shifterPlaying = false;
+    shifterEnded = true;
+    anchorShifterClock(audioDuration());
+}
+
+// ----- 兩種播放方式共用的操作 -----
+function audioIsPlaying() {
+    if (audioEngine === "shifter") return shifterPlaying;
+    if (audioEngine === "element") return !audioEl.paused;
+    return false;
+}
+
+function audioDuration() {
+    if (audioEngine === "shifter" && audioBuffer) return audioBuffer.duration;
+    if (audioEngine === "element" && Number.isFinite(audioEl.duration)) return audioEl.duration;
+    return 0;
+}
+
+// 目前「聽到」歌曲的第幾秒（變速時也是歌曲本身的時間，字幕才對得上）。
+// PitchShifter 會先多讀約半秒到緩衝區，它回報的讀取位置比實際聽到的早；
+// 所以改用 AudioContext 的時鐘，從按下播放（或跳轉、變速）那一刻依速度往前推算。
+function audioCurrentTime() {
+    if (audioEngine === "element") return audioEl.currentTime;
+    if (audioEngine !== "shifter" || !shifter) return 0;
+    let t = shifterClock.pos;
+    if (shifterPlaying && audioCtx) t += Math.max(0, audioCtx.currentTime - shifterClock.at) * audioSettings.speed;
+    return clampNum(t, 0, audioDuration());
+}
+
+// 從現在起重新對時（跳轉、變速、開始播放時）
+function anchorShifterClock(pos, startDelay = 0) {
+    // 喇叭本身的輸出延遲（藍牙耳機等會比較大）也一併扣掉
+    const outLatency = startDelay && audioCtx ? (audioCtx.outputLatency || 0) : 0;
+    shifterClock = { pos, at: audioCtx ? audioCtx.currentTime + startDelay + outLatency : 0 };
+}
+
+function audioSeek(sec) {
+    if (audioEngine === "element") {
+        audioEl.currentTime = sec;
+    } else if (audioEngine === "shifter" && shifter) {
+        const dur = audioDuration();
+        const t = clampNum(sec, 0, dur);
+        shifter.percentagePlayed = dur > 0 ? t / dur : 0;   // 這個屬性實際上要給 0–1 的比例；同時清掉緩衝區
+        anchorShifterClock(t, shifterPlaying ? SHIFTER_START_DELAY : 0);
+        shifterEnded = false;
+    }
+}
+
+function audioPause() {
+    if (audioEngine === "element") {
+        audioEl.pause();
+    } else if (audioEngine === "shifter" && shifterPlaying) {
+        const t = audioCurrentTime();
+        shifter.disconnect();
+        shifterPlaying = false;
+        audioSeek(t);   // 緩衝區裡已讀但還沒播出的部分丟掉，繼續播放時從聽到的地方接著播
+    }
+}
+
+async function audioPlay() {
+    if (audioEngine === "element") {
+        if (audioEl.ended) audioEl.currentTime = 0;   // 播完再按播放：從頭開始
+        await audioEl.play();
+    } else if (audioEngine === "shifter" && shifter && !shifterPlaying) {
+        if (audioCtx.state !== "running") await audioCtx.resume();
+        if (shifterEnded || audioCurrentTime() >= audioDuration() - 0.05) audioSeek(0);
+        anchorShifterClock(shifterClock.pos, SHIFTER_START_DELAY);
+        shifter.connect(audioGain);
+        shifterPlaying = true;
+    }
+}
+
+function pitchUnavailableReason() {
+    if (getMode() === "yt") return "YouTube 影片無法調整音高，請改用本機音檔。";
+    if (audioEngine === "element") return pitchFailReason || "音高元件載入失敗，目前只能調整音量和速度。";
+    return "";
+}
+
+// 把音量、音高、速度套用到本機音檔與 YouTube 播放器
+function applyAudioSettings() {
+    const vol = audioSettings.muted ? 0 : audioSettings.volume / 100;
+    if (audioGain) audioGain.gain.value = vol;
+    if (shifter) {
+        shifter.pitchSemitones = audioSettings.pitch;
+        shifter.tempo = audioSettings.speed;   // 改變速度不影響音高
+    }
+    audioEl.volume = vol;
+    audioEl.preservesPitch = true;   // 備用播放：變速時保持原本音高
+    audioEl.defaultPlaybackRate = audioSettings.speed;
+    audioEl.playbackRate = audioSettings.speed;
+    applyYtAudio();
+    syncAudioBar();
+}
+
+function applyYtAudio() {
+    if (!ytReady || !player || typeof player.setVolume !== "function") return;
+    player.setVolume(audioSettings.volume);
+    if (audioSettings.muted) player.mute(); else player.unMute();
+    if (currentVideoId && typeof player.setPlaybackRate === "function") player.setPlaybackRate(audioSettings.speed);
+}
+
+function syncAudioBar() {
+    volumeSlider.value = audioSettings.volume;
+    volumeText.textContent = String(audioSettings.volume);
+    muteBtn.textContent = audioSettings.muted ? "已靜音" : "靜音";
+    muteBtn.setAttribute("aria-pressed", String(audioSettings.muted));
+
+    const reason = pitchUnavailableReason();
+    pitchSlider.value = audioSettings.pitch;
+    pitchText.textContent = `${formatPitch(audioSettings.pitch)} 半音`;
+    pitchSlider.disabled = !!reason;
+    pitchResetBtn.disabled = !!reason;
+    pitchGroup.classList.toggle("is-disabled", !!reason);
+    const pitchTip = reason || `以半音為單位，範圍 ${formatPitch(PITCH_MIN)} 到 ${formatPitch(PITCH_MAX)}`;
+    pitchGroup.querySelectorAll("label, input, .audio-value").forEach(el => { el.title = pitchTip; });
+
+    // YouTube 只能用固定幾種速度：滑桿改成每格 0.25
+    speedSlider.step = String(getMode() === "yt" ? YT_SPEED_STEP : SPEED_STEP);
+    speedSlider.value = audioSettings.speed;
+    speedText.textContent = formatSpeed(audioSettings.speed);
+}
+
+function setVolume(v) {
+    audioSettings.volume = Math.round(clampNum(Number(v) || 0, 0, 100));
+    audioSettings.muted = false;   // 拖動音量時自動取消靜音
+    applyAudioSettings();
+}
+
+function setPitch(v) {
+    audioSettings.pitch = Math.round(clampNum(Number(v) || 0, PITCH_MIN, PITCH_MAX));
+    applyAudioSettings();
+}
+
+function setSpeed(v) {
+    if (audioEngine === "shifter" && shifterPlaying) anchorShifterClock(audioCurrentTime());   // 以舊速度算到現在，之後用新速度
+    audioSettings.speed = Math.round(clampNum(Number(v) || 1, SPEED_MIN, SPEED_MAX) * 100) / 100;
+    applyAudioSettings();
+}
+
+// 從歌單套用這首的音量、音高、速度（舊曲目沒有記錄音量時，維持目前音量）
+function applyItemAudioSettings(item) {
+    audioSettings.pitch = Math.round(clampNum(Number(item.pitch) || 0, PITCH_MIN, PITCH_MAX));
+    audioSettings.speed = Math.round(clampNum(Number(item.speed) || 1, SPEED_MIN, SPEED_MAX) * 100) / 100;
+    const vol = Number(item.volume);
+    if (item.volume !== undefined && item.volume !== "" && Number.isFinite(vol)) {
+        audioSettings.volume = Math.round(clampNum(vol, 0, 100));
+        audioSettings.muted = false;
+    }
+    ytAudioAppliedFor = null;
+    applyAudioSettings();
+}
+
+async function loadAudioFile(file) {
+    forgetVideo();   // 同一時間只用一種聲音來源
+    unloadAudio();
+    const token = ++audioLoadToken;
+    audioName = file.name;
+    audioFileNameEl.textContent = audioName;
+    audioFileNameEl.title = audioName;
+    const expected = pendingAudioName;
+    pendingAudioName = "";
+    setMode("audio");
+    statusEl.textContent = `讀取音檔「${audioName}」中...`;
+
+    try {
+        const lib = await loadSoundTouch();
+        const ctx = ensureAudioCtx();
+        const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
+        if (token !== audioLoadToken) return;   // 讀取期間已換別的檔案
+        audioBuffer = buffer;
+        shifter = new lib.PitchShifter(ctx, buffer, SHIFTER_BUFFER_SIZE, onShifterEnd);
+        anchorShifterClock(0);
+        audioEngine = "shifter";
+        pitchFailReason = "";
+    } catch (err) {
+        if (token !== audioLoadToken) return;
+        console.warn("改用一般播放：", err);
+        pitchFailReason = /元件/.test(err.message)
+            ? err.message
+            : "這個音檔無法調整音高（瀏覽器無法解碼），目前只能調整音量和速度。";
+        audioUrl = URL.createObjectURL(file);
+        audioEl.src = audioUrl;
+        audioEl.load();
+        audioEngine = "element";
+    }
+    audioReady = true;
+    applyAudioSettings();
+    timerBtnState = null;
+    syncTimerButton();
+    let msg = expected && expected !== audioName
+        ? `已載入音檔「${audioName}」（歌單記錄的是「${expected}」，請確認是同一首）。按「▶ 播放」開始。`
+        : `已載入音檔「${audioName}」，按「▶ 播放」開始。`;
+    if (audioEngine === "element") msg += ` ${pitchFailReason}`;
+    statusEl.textContent = msg;
+}
+
+function unloadAudio() {
+    audioLoadToken++;   // 作廢還在讀取中的檔案
+    if (shifter) {
+        if (shifterPlaying) shifter.disconnect();
+        shifter.off();
+        shifter = null;
+    }
+    audioBuffer = null;
+    shifterPlaying = false;
+    shifterEnded = false;
+    shifterClock = { pos: 0, at: 0 };
+    if (audioUrl) {
+        audioEl.pause();
+        audioEl.removeAttribute("src");
+        audioEl.load();
+        URL.revokeObjectURL(audioUrl);
+        audioUrl = "";
+    }
+    audioEngine = "";
+    audioReady = false;
+    audioName = "";
+    audioFileNameEl.textContent = "尚未選取音檔";
+    audioFileNameEl.title = "";
+    timerBtnState = null;
+}
+
+async function toggleAudioPlay() {
+    if (!audioReady) return;
+    if (audioIsPlaying()) {
+        audioPause();
+        return;
+    }
+    try {
+        await audioPlay();
+        const reason = pitchUnavailableReason();
+        if (reason && audioSettings.pitch !== 0) statusEl.textContent = reason;
+    } catch (err) {
+        statusEl.textContent = `無法播放這個音檔：${err.message}`;
+    }
+}
+
+audioFileInput.addEventListener("change", () => {
+    const file = audioFileInput.files && audioFileInput.files[0];
+    audioFileInput.value = "";   // 之後選同一個檔案也會觸發
+    if (file) loadAudioFile(file);
+});
+
+audioEl.addEventListener("error", () => {
+    if (audioEngine !== "element" || !audioName) return;
+    statusEl.textContent = `無法播放「${audioName}」，這個瀏覽器可能不支援這種音檔格式，請換成 mp3、m4a 或 wav。`;
+});
+
+document.getElementById("clearAudioBtn").addEventListener("click", () => {
+    const had = !!audioName;
+    unloadAudio();
+    applyModeUI();
+    statusEl.textContent = had ? "已移除音檔，可以再按「選取音檔」換一首。" : "目前沒有音檔。";
+});
+
+volumeSlider.addEventListener("input", () => setVolume(volumeSlider.value));
+muteBtn.addEventListener("click", () => {
+    audioSettings.muted = !audioSettings.muted;
+    applyAudioSettings();
+});
+pitchSlider.addEventListener("input", () => setPitch(pitchSlider.value));
+pitchResetBtn.addEventListener("click", () => setPitch(0));
+speedSlider.addEventListener("input", () => setSpeed(speedSlider.value));
+speedResetBtn.addEventListener("click", () => setSpeed(1));
+applyModeUI();   // 預設為本機音檔模式：依模式顯示控制項
 
 // 清除搜尋文字與搜尋結果
 document.getElementById("clearSearchBtn").addEventListener("click", () => {
@@ -986,10 +1471,17 @@ if (lrcPreviewList) lrcPreviewList.addEventListener("click", (e) => {
     if (!btn) return;
     const item = lyrics[Number(btn.dataset.idx)];
     if (!item) return;
-    if (modeSelect.value === "timer") {
+    const mode = getMode();
+    if (mode === "timer") {
         elapsedMs = Math.min(item.timeMs, timerMaxMs);
         timerSeek.value = elapsedMs;
         lastPerf = performance.now();
+    } else if (mode === "audio") {
+        if (!audioReady) {
+            statusEl.textContent = "目前是本機音檔模式但沒有載入音檔，請先按「選取音檔」。";
+            return;
+        }
+        audioSeek((item.timeMs + SEEK_LEAD_MS) / 1000);
     } else if (currentVideoId && ytReady && player && typeof player.seekTo === "function") {
         player.seekTo((item.timeMs + SEEK_LEAD_MS) / 1000, true);
     } else {
@@ -1299,7 +1791,7 @@ function toggleHud() {
 document.getElementById("toggleHudBtn").addEventListener("click", toggleHud);
 document.getElementById("exitHudBtn").addEventListener("click", toggleHud);
 window.addEventListener("keydown", (e) => {
-    if (IS_OBS_VIEW || isDrawerOpen()) return;
+    if (IS_OBS_VIEW || isDrawerOpen() || askDialog.open) return;
     const tagName = (e.target?.tagName || "").toLowerCase();
     if (tagName === "input" || tagName === "textarea" || tagName === "select" || e.isComposing) return;
     if (e.key.toLowerCase() === "h") toggleHud();
@@ -1311,7 +1803,7 @@ const STYLE_LABELS = { "focus-box": "樣式1", "soft-wave": "樣式2", "blur-pop
 const playlistList = document.getElementById("playlistList");
 const playlistEmpty = document.getElementById("playlistEmpty");
 const playlistCount = document.getElementById("playlistCount");
-let playlist = [];               // [{ id, title, artist, mojimId, videoId, lrc, offset, style }]
+let playlist = [];               // [{ id, title, artist, mojimId, videoId, audioName, lrc, offset, style, volume, pitch, speed }]
 let activePlaylistId = null;     // 目前播放中的曲目
 let currentSongMeta = null;      // 目前載入的歌名／歌手（搜尋點選或從歌單播放時記下）
 
@@ -1370,8 +1862,11 @@ function renderPlaylist() {
         meta.className = "pl-meta";
         const parts = [];
         if (item.artist) parts.push(item.artist);
-        parts.push(item.videoId ? "有影片" : "無影片");
+        parts.push(item.audioName ? `音檔：${item.audioName}` : item.videoId ? "有影片" : "無影片");
         if (item.offset) parts.push(formatOffset(item.offset));
+        if (Number(item.pitch)) parts.push(`音高 ${formatPitch(Number(item.pitch))}`);
+        if (Number(item.speed) && Number(item.speed) !== 1) parts.push(formatSpeed(item.speed));
+        if (item.volume !== undefined && item.volume !== "" && Number(item.volume) !== 100) parts.push(`音量 ${item.volume}`);
         if (!item.lrc) parts.push(item.mojimId ? "播放時取歌詞" : "沒有歌詞");
         meta.textContent = parts.join(" · ");
         info.append(title, meta);
@@ -1406,7 +1901,7 @@ function renderPlaylist() {
 }
 
 // 把目前載入的歌詞、影片、偏移與樣式存進歌單；同一首（同 Mojim ID 或同歌名＋歌手）會更新而不重複新增
-function addCurrentToPlaylist() {
+async function addCurrentToPlaylist() {
     // 歌詞框裡有還沒按「整理並套用」的內容：先自動套用再加入
     const pending = pasteLrcInput.value.trim();
     if (pending && normalizePastedLrc(pending) !== rawLrcText) {
@@ -1420,17 +1915,22 @@ function addCurrentToPlaylist() {
     const artist = currentSongMeta?.artist || "";
     if (!title) {
         const guess = lyrics.find(l => l.text)?.text || "";
-        title = (window.prompt("這首歌的名稱？", guess) || "").trim();
+        title = ((await askUser({ message: "這首歌的名稱？", input: guess, okText: "加入歌單" })) || "").trim();
         if (!title) return;
     }
+    const isAudio = getMode() === "audio";
     const entry = {
         title,
         artist,
         mojimId: currentSongMeta?.mojimId || "",
-        videoId: currentVideoId || "",
+        videoId: isAudio ? "" : (currentVideoId || ""),
+        audioName: isAudio ? audioName : "",   // 音檔本身無法存進歌單，只記檔名，播放時請使用者重選
         lrc: rawLrcText,
         offset: offsetMs,
-        style: currentStyle
+        style: currentStyle,
+        volume: audioSettings.volume,
+        pitch: isAudio ? audioSettings.pitch : 0,   // 音高只對本機音檔有效
+        speed: audioSettings.speed
     };
     const existing = playlist.find(p =>
         (entry.mojimId && p.mojimId === entry.mojimId) || (p.title === title && (p.artist || "") === artist));
@@ -1454,6 +1954,17 @@ async function playPlaylistItem(id) {
     const label = item.artist ? `${item.title} - ${item.artist}` : item.title;
     activePlaylistId = item.id;
     renderPlaylist();
+
+    // 用本機音檔的曲目：瀏覽器規定網頁不能自己讀回電腦裡的檔案，
+    // 所以趁這次點擊直接跳出選檔視窗請使用者重選（要在等待歌詞之前，否則瀏覽器會擋）
+    if (item.audioName && audioName !== item.audioName) {
+        unloadAudio();
+        pendingAudioName = item.audioName;
+        audioFileInput.click();
+    }
+
+    // 音量、音高、速度
+    applyItemAudioSettings(item);
 
     // 偏移與樣式
     offsetMs = Number(item.offset) || 0;
@@ -1486,22 +1997,34 @@ async function playPlaylistItem(id) {
     if (!applyLrcText(lrc, label)) return;
     currentSongMeta = { title: item.title, artist: item.artist || "", mojimId: item.mojimId || "" };
 
-    // 影片：有就載入並播放；沒有就切回計時器模式，從 0 開始待命
-    if (item.videoId) {
-        loadVideo(item.videoId);
+    // 聲音來源：本機音檔 → YouTube 影片 → 都沒有就用計時器
+    if (item.audioName) {
+        forgetVideo();
+        setMode("audio");
+        if (audioName === item.audioName) {
+            audioSeek(0);
+            statusEl.textContent += ` 按「▶ 播放」開始播放「${audioName}」。`;
+        } else if (audioName) {
+            statusEl.textContent += ` 已載入音檔「${audioName}」，按「▶ 播放」開始。`;
+        } else {
+            statusEl.textContent += ` 這首使用本機音檔「${item.audioName}」，請在跳出的視窗選取這個檔案（沒跳出的話按「選取音檔」）。`;
+        }
+    } else if (item.videoId) {
+        loadVideo(item.videoId);   // 會一併移除上一首的音檔
         statusEl.textContent += " 影片載入中。";
     } else {
-        // 停掉上一首的影片，避免它繼續播放，或被誤存成這首的影片
+        // 停掉上一首的影片或音檔，避免它繼續播放，或被誤存成這首的
+        unloadAudio();
         unloadVideo();
         statusEl.textContent += " 這首沒有影片，請用計時器播放。";
     }
     lastActiveIdx = -2;
 }
 
-function renamePlaylistItem(id) {
+async function renamePlaylistItem(id) {
     const item = playlist.find(p => p.id === id);
     if (!item) return;
-    const name = (window.prompt("新的歌名：", item.title) || "").trim();
+    const name = ((await askUser({ message: "新的歌名：", input: item.title, okText: "改名" })) || "").trim();
     if (!name || name === item.title) return;
     item.title = name;
     if (item.id === activePlaylistId && currentSongMeta) currentSongMeta.title = name;
@@ -1509,9 +2032,11 @@ function renamePlaylistItem(id) {
     renderPlaylist();
 }
 
-function deletePlaylistItem(id) {
+async function deletePlaylistItem(id) {
     const item = playlist.find(p => p.id === id);
-    if (!item || !window.confirm(`從歌單刪除「${item.title}」？`)) return;
+    if (!item) return;
+    if (!(await askUser({ message: `從歌單刪除「${item.title}」？`, okText: "刪除", danger: true }))) return;
+    if (!playlist.includes(item)) return;   // 等待期間已被刪除或歌單被取代
     playlist = playlist.filter(p => p.id !== id);
     if (activePlaylistId === id) activePlaylistId = null;
     savePlaylist();
@@ -1558,7 +2083,7 @@ function bindPlaylistDrag(li) {
 
 // ----- Excel 匯出／匯入（SheetJS，按下按鈕時才從官方 CDN 載入）-----
 const XLSX_SCRIPT_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
-const EXCEL_COLUMNS = ["歌名", "歌手", "YouTube 影片", "偏移(ms)", "字幕樣式", "Mojim ID", "LRC 歌詞"];
+const EXCEL_COLUMNS = ["歌名", "歌手", "YouTube 影片", "本機音檔", "偏移(ms)", "字幕樣式", "音量", "音高(半音)", "速度", "Mojim ID", "LRC 歌詞"];
 const EXCEL_CELL_LIMIT = 32767;   // Excel 單一儲存格的字數上限
 let xlsxLoading = null;
 
@@ -1591,14 +2116,18 @@ async function exportPlaylistExcel() {
             "歌名": p.title,
             "歌手": p.artist || "",
             "YouTube 影片": p.videoId ? `https://youtu.be/${p.videoId}` : "",
+            "本機音檔": p.audioName || "",
             "偏移(ms)": Number(p.offset) || 0,
             "字幕樣式": STYLE_LABELS[normalizeStyle(p.style)],
+            "音量": p.volume !== undefined && p.volume !== "" ? Number(p.volume) : "",
+            "音高(半音)": Number(p.pitch) || 0,
+            "速度": Number(p.speed) || 1,
             "Mojim ID": p.mojimId || "",
             "LRC 歌詞": lrc
         };
     });
     const ws = XLSX.utils.json_to_sheet(rows, { header: EXCEL_COLUMNS });
-    ws["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 30 }, { wch: 9 }, { wch: 9 }, { wch: 10 }, { wch: 60 }];
+    ws["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 30 }, { wch: 24 }, { wch: 9 }, { wch: 9 }, { wch: 6 }, { wch: 10 }, { wch: 6 }, { wch: 10 }, { wch: 60 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "歌單");
     const d = new Date();
@@ -1633,11 +2162,19 @@ async function importPlaylistExcel(file) {
         const title = String(pickCell(row, ["歌名", "曲名", "title"]) || "").trim();
         if (!title) return null;
         const video = String(pickCell(row, ["YouTube 影片", "影片", "YouTube", "video", "videoId"]) || "").trim();
+        const volRaw = String(pickCell(row, ["音量", "volume"])).trim();
+        const vol = parseFloat(volRaw);
+        const pitch = parseInt(String(pickCell(row, ["音高(半音)", "音高", "移調", "pitch"])).replace("−", "-"), 10);
+        const speed = parseFloat(pickCell(row, ["速度", "speed"]));
         return {
             id: newPlaylistId(),
             title,
             artist: String(pickCell(row, ["歌手", "artist"]) || "").trim(),
             videoId: video ? (extractVideoId(video) || "") : "",
+            audioName: String(pickCell(row, ["本機音檔", "音檔", "audio"]) || "").trim(),
+            volume: volRaw !== "" && Number.isFinite(vol) ? Math.round(clampNum(vol, 0, 100)) : undefined,
+            pitch: Number.isFinite(pitch) ? clampNum(pitch, PITCH_MIN, PITCH_MAX) : 0,
+            speed: Number.isFinite(speed) && speed > 0 ? Math.round(clampNum(speed, SPEED_MIN, SPEED_MAX) * 100) / 100 : 1,
             offset: parseInt(pickCell(row, ["偏移(ms)", "偏移", "offset"]), 10) || 0,
             style: normalizeStyle(pickCell(row, ["字幕樣式", "樣式", "style"])),
             mojimId: String(pickCell(row, ["Mojim ID", "Mojim", "mojimId"]) || "").trim(),
@@ -1648,8 +2185,11 @@ async function importPlaylistExcel(file) {
         statusEl.textContent = "檔案裡沒有可匯入的曲目（第一列需要有「歌名」欄位）。";
         return;
     }
-    const replace = !playlist.length ||
-        window.confirm(`讀到 ${items.length} 首。\n要取代目前的歌單嗎？\n\n確定：取代目前歌單\n取消：加到目前歌單後面`);
+    const replace = !playlist.length || await askUser({
+        message: `讀到 ${items.length} 首。\n要取代目前的歌單，還是加到目前歌單後面？`,
+        okText: "取代目前歌單",
+        cancelText: "加到後面"
+    });
     playlist = replace ? items : playlist.concat(items);
     if (replace) activePlaylistId = null;
     savePlaylist();
@@ -1948,7 +2488,17 @@ if (!IS_OBS_VIEW) setInterval(() => {
     let currentMs = null;
     syncTimerButton();   // 到結尾自動停止、載入影片切到 YouTube 模式時，按鈕文字也跟著更新
 
-    if (modeSelect.value === "timer") {
+    const mode = getMode();
+    if (mode === "audio") {
+        // 本機音檔：字幕跟著音檔播到的位置走（變速時也對得上）
+        const durMs = Math.round(audioDuration() * 1000);
+        const posMs = audioReady ? audioCurrentTime() * 1000 : 0;
+        if (durMs > 0 && Number(timerSeek.max) !== durMs) timerSeek.max = String(durMs);
+        if (!seeking) timerSeek.value = posMs;
+        timerText.textContent = `${formatTimer(posMs)} / ${formatTimer(durMs).slice(0, -2)}`;
+        lastPerf = nowPerf;
+        if (audioReady) currentMs = posMs;
+    } else if (mode === "timer") {
         if (timerRunning && !seeking) elapsedMs += nowPerf - lastPerf;
         lastPerf = nowPerf;
         updateTimerMax();   // 歌詞、偏移或影片長度變動時自動更新滑桿長度
